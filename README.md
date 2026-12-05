@@ -7,9 +7,9 @@ beside it and the party's roster below. It's written in Python and Tk
 with nothing to install. Everything is drawn in code, sound and music
 included, so there are no image or sound files.
 
-There are four games so far: a sword-and-sorcery dungeon crawl, a
+There are five games so far: a sword-and-sorcery dungeon crawl, a
 far-future boarding action, a trek across a post-apocalyptic wasteland,
-and a gentle quest for six young ponies:
+a gentle quest for six young ponies, and its harder sequel:
 
 ```bash
 ./ashencrypt
@@ -25,6 +25,10 @@ and a gentle quest for six young ponies:
 
 ```bash
 ./songbell
+```
+
+```bash
+./greyhush
 ```
 
 If Python reports `No module named '_tkinter'`, install your Python's Tk
@@ -202,6 +206,42 @@ clinic, the Cosy Kettle and the Library), **the Whisperwood** with its
 troll bridge and wise old tortoise, **the Old Mine** under Pebble Hill,
 **the Frostpeak Path** and its **Ice Cave**, and the side trip to
 **Bramblehollow**, where Granny Fern's grandfoal is lost.
+
+## The Grey Hush
+
+The sequel to The Songbell, for ponies who have grown. A year after the
+bell rang again, a grey mist comes down off the Hushfell moors: where it
+lies, colours fade, music falls flat, and ponies forget their friends'
+names, and at last their own. Once a lamp on Gloaming Tor kept it away.
+Lighting it again takes an ember from the Sunbird of the Cinder Steps,
+the Moonglass lens from the archive drowned under Mirrormere, and the
+Keeper's Song, which the standing stones of the Hushfell keep in three
+riddles. And somepony is up in the lighthouse, forgetting very hard.
+
+- **Bring your ponies from The Songbell.** At the start, choose a saved
+  game of The Songbell (the autosave or any slot) and its party comes as
+  it was: talents, quirks, friendship tokens, coins and what they
+  carried, but not last year's chimes. Every once-between-rests talent
+  (Stout Heart, Healing Touch, Pony of All Trades) is fresh again, and
+  fainted ponies are up. Ponies below fifth level grow to it. The story
+  remembers whom they made friends with: Rime only lives in Thistledown
+  if they befriended him, and Granny Fern's Pip only if they found her.
+  Or take the village's six, a year on at fifth level, or make new ponies,
+  who are grown to fifth level.
+- **Harder.** Creatures are cleverer and crosser (a kelpie nopony has
+  fooled in a hundred years, an octopus who reads, a vain fire-bird),
+  obstacles want higher talents (Locate, Teleport, Cloud Wrangling,
+  Forcefield), and riddles must be answered in words.
+- **The Hush**: in the grey mist every test is a step worse, and on
+  Gloaming Tor two steps, unless somepony carries a Hearthlight lantern.
+- Whether the keeper of the lighthouse is befriended or only tricked
+  changes the ending.
+
+The world: **Thistledown** again, **the Hushfell** with the lost hamlet
+of Lark's Rest and its standing stones, **Mirrormere** and **the Sunken
+Archive** beneath it, **the Cinder Steps** up to a crater rim, and
+**Gloaming Tor** and its **Lighthouse**. The things of the Vale and the
+tunes the two games share are in `songbell_vale.py`.
 
 ### Keys
 

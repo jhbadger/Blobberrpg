@@ -417,7 +417,24 @@ def tags_here(g):
     if sq.get('dark') or (not L.outdoor and g.st.light_turns <= 0 and
                           L.theme.get('ambient', 1.25) < 2.0):
         out.add('dark')
+    out |= set(sq.get('tags', ()))
     return out
+
+
+def warded(g):
+    """Whether the party carries something that keeps the Hush off."""
+    return any(ITEMS.get(iid, {}).get('ward') == 'hush'
+               for c in g.party
+               for iid in list(c.pack) + list(c.equip.values()) if iid)
+
+
+def hush_steps(g, tags):
+    """How many steps worse the Hush makes every test: one in the Hush,
+    two in the deep Hush, one fewer with a ward."""
+    n = 2 if 'deephush' in tags else 1 if 'hush' in tags else 0
+    if n and warded(g):
+        n -= 1
+    return n
 
 
 def pony_dice(g, c, kind, tags=(), lead=True, state=None, upgrade=0):
@@ -468,6 +485,12 @@ def pony_dice(g, c, kind, tags=(), lead=True, state=None, upgrade=0):
             dice[0] = step(dice[0])
     st = state if state is not None else {}
     steps, blocked, note, token = quirk_effect(g, c, kind, tags, lead, st)
+    hush = hush_steps(g, tags)
+    if hush:
+        steps -= hush
+        grey = 'The Hush dulls %s%s.' % (c.name, ' badly' if hush > 1
+                                          else '')
+        note = grey + (' ' + note if note else '')
     steps += upgrade
     if steps:
         dice = [step(d, steps) for d in dice]
@@ -1817,7 +1840,7 @@ def create(g, back, view, place, then=None):
                          view=view))
 
     def done(nm):
-        c = make_pony(g, nm, pony)
+        c = grow(g, make_pony(g, nm, pony))
         mk = rules.CLASSES[c.cls]
         text = ('%s, %s %s\n\nBody %s   Mind %s   Charm %s\nStamina %d   '
                 'Friendship tokens %d\n\nDestiny Mark: %s (%s %s)\n'
@@ -1827,6 +1850,10 @@ def create(g, back, view, place, then=None):
                    mk['emblem'], talent_name(mk['talent']),
                    dname(c.talents[mk['talent']]), c.virtue,
                    quirk_name(c.quirk)))
+        if c.level > 1:
+            text += '\n\nLevel %d. Talents: %s.' % (c.level, ', '.join(
+                '%s %s' % (talent_name(t), dname(v))
+                for t, v in sorted(c.talents.items())))
 
         def pick(v):
             if v == 'keep':
@@ -1877,13 +1904,147 @@ def make_pony(g, name, spec):
     return c
 
 
+def grow(g, c, notes=None):
+    """Bring a pony up to the game's starting level (START_LEVEL), a
+    level at a time, as if they had been adventuring all along."""
+    want = getattr(g.d, 'START_LEVEL', 1)
+    grown = c.level < want
+    c.xp = max(c.xp, rules.xp_for(want))
+    while c.level < want:
+        c.used = getattr(c, 'used', None) or {}
+        c.level_up(g.rng)
+    c.used = {}
+    c.hp = c.maxhp
+    if grown and notes is not None:
+        notes.append('%s has grown up a lot this year (level %d).'
+                     % (c.name, c.level))
+    return c
+
+
+def freshen(g, c):
+    """A pony setting out on a new adventure: rested, every talent ready
+    again (Stout Heart, Healing Touch and the rest), on their hooves, and
+    carrying nothing this game doesn't know (the last quest's things
+    stay behind)."""
+    c.spent = []
+    c.status = 'ok'
+    for slot, iid in list(c.equip.items()):
+        if iid and (iid not in ITEMS or ITEMS[iid]['kind'] == 'quest'):
+            c.equip[slot] = None
+    c.pack = [iid for iid in c.pack
+              if iid in ITEMS and ITEMS[iid]['kind'] != 'quest']
+    c.maxhp = max(c.maxhp, stamina(c))
+    c.hp = c.maxhp
+    c.tokens = max(2, getattr(c, 'tokens', 0))
+    return c
+
+
+# Where the last game's saves are looked for (None: the home folder, as
+# the engine saves them); the tests point it elsewhere.
+SAVE_DIR = None
+
+
+def old_saves(g):
+    """The saved games of the game this one follows (IMPORT = (id,
+    title)), newest first: [(label, data)]."""
+    import json
+    import os
+    import time
+    from blobber import home_dir
+    imp = getattr(g.d, 'IMPORT', None)
+    if not imp:
+        return []
+    where = SAVE_DIR or home_dir()
+    paths = [os.path.join(where, '.%s.json' % imp[0])] + \
+        [os.path.join(where, '.%s-%d.json' % (imp[0], n))
+         for n in range(1, g.SLOTS + 1)]
+    out = []
+    for path in paths:
+        try:
+            with open(path) as f:
+                d = json.load(f)
+            names = [c['name'] for c in d['party']]
+            lv = max(c['level'] for c in d['party'])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not names:
+            continue
+        when = d.get('saved_at', 0)
+        label = '%s%s, level %d%s' % (
+            ', '.join(names[:3]), '...' if len(names) > 3 else '', lv,
+            ', the bell rung' if d.get('won') else '')
+        out.append((when, label, time.strftime(
+            '%d %b %H:%M', time.localtime(when)), d))
+    out.sort(key=lambda t: -t[0])
+    return [(label, when, d) for _, label, when, d in out]
+
+
+def bring(g, d):
+    """Bring the party (and the ponies waiting at the Town Hall) from a
+    saved game of the last adventure.  The story remembers whom they made
+    friends with (flags 'past:peace:...'), and the coins come too."""
+    notes = []
+    party = [freshen(g, Character.from_dict(c)) for c in d.get('party', [])]
+    roster = [freshen(g, Character.from_dict(c))
+              for c in d.get('roster', [])]
+    party = [c for c in party if c.cls in rules.CLASSES and
+             c.race in rules.RACES][:6]
+    roster = [c for c in roster if c.cls in rules.CLASSES and
+              c.race in rules.RACES]
+    if not party:
+        return None
+    for c in party + roster:
+        grow(g, c, notes)
+    g.party[:] = party
+    g.st.roster = roster
+    g.st.gold = max(g.st.gold, int(d.get('gold', 0)))
+    for k in list(g.st.flags):
+        if k.startswith('past:'):
+            del g.st.flags[k]
+    for k, v in d.get('flags', {}).items():
+        if k.startswith('peace:') or k in getattr(g.d, 'REMEMBER', ()):
+            g.set_flag('past:' + k)
+    if d.get('won'):
+        g.set_flag('past:won')
+    notes.append('Every talent is fresh again, and everypony is rested '
+                 'and ready.')
+    return notes
+
+
 def begin(g):
-    """After the story's first pages: the ponies of the village, or your
-    own."""
+    """After the story's first pages: the ponies of the village, ponies
+    brought from the last adventure (IMPORT), or your own."""
+    d = g.d
+    for f in getattr(d, 'PAST', ()):
+        g.set_flag(f)
+
     def pick(v):
         if v == 'own':
             g.party[:] = []
             own()
+        elif v == 'import':
+            choose_save()
+
+    def choose_save():
+        saves = old_saves(g)
+        g.ask('Which ponies?', [('%s\t%s' % (label, when), k)
+                                for k, (label, when, _) in enumerate(saves)],
+              lambda k: brought(saves[k][2]),
+              'Saved games of %s. The ponies come as they were, a year '
+              'older, with their talents, quirks and friendship tokens, and '
+              'whatever they carried (but not the last quest\'s things).'
+              % d.IMPORT[1], on_cancel=ask_who)
+
+    def brought(data):
+        notes = bring(g, data)
+        if notes is None:
+            g.tell('No ponies could be brought from that game.', ask_who)
+            return
+        g.sound.play('level')
+        g.save()
+        g.say('Your party: %s.' % ', '.join(c.name for c in g.party))
+        g.tell('\n'.join(notes), title='Old friends')
+
     def own():
         n = len(g.party)
         if n >= 6:
@@ -1915,11 +2076,23 @@ def begin(g):
         g.save()
         g.say('Your party: %s.' % ', '.join(c.name for c in g.party))
 
-    g.ask('Who goes?', [('The ponies of Thistledown', 'village'),
-                        ('Make your own ponies', 'own')], pick,
-          'Six young ponies of the village are ready to set out. Or you '
-          'may make your own, as the book describes.',
-          on_cancel=lambda: None)
+    def ask_who():
+        opts = [(getattr(d, 'PARTY_LABEL', 'The ponies of Thistledown'),
+                 'village')]
+        imp = getattr(d, 'IMPORT', None)
+        if imp:
+            opts.append(('Bring your ponies from %s' % imp[1], 'import',
+                         bool(old_saves(g))))
+        opts.append(('Make your own ponies', 'own'))
+        text = getattr(d, 'PARTY_TEXT', 'Six young ponies of the village are '
+                       'ready to set out. Or you may make your own, as the '
+                       'book describes.')
+        if imp and not old_saves(g):
+            text += '\n\n(No saved game of %s was found to bring ponies ' \
+                    'from.)' % imp[1]
+        g.ask('Who goes?', opts, pick, text, on_cancel=lambda: None)
+
+    ask_who()
 
 
 HOOKS = dict(locked_door=obstacle, search=search, cast_menu=talents_menu,

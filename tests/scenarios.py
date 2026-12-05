@@ -351,6 +351,201 @@ def song_rules(t, gd):
     t.assertEqual(c.tokens, 2)
 
 
+# ------------------------------------------------------------ The Grey Hush
+
+def _songbell_save(gd, where, **kw):
+    """A saved game of The Songbell in folder where: the village ponies at
+    level 3, one fainted, talents spent, carrying a chime."""
+    import json
+    import os
+    g = util.new_game(gd)
+    for c in g.party:
+        c.level, c.xp = 3, 80
+        c.spent = list(c.talents)
+    g.party[0].status, g.party[0].hp = 'dead', 0
+    g.party[1].pack.append('dawnchime')
+    g.party[1].pack.append('musicbox')
+    g.st.flags = dict(kw.get('flags', {'peace:rime': True, 'pip_home': True,
+                                       'rime': True}))
+    g.st.won = kw.get('won', True)
+    g.st.gold = 77
+    d = g.st.to_json()
+    with open(os.path.join(where, '.songbell.json'), 'w') as f:
+        json.dump(d, f)
+    return d
+
+
+def hush_import(t, gd):
+    """Ponies come from a Songbell save with their talents fresh, up to
+    fifth level, without last year's quest, and the story remembers whom
+    they befriended."""
+    import tempfile
+    import songbell_rules as R
+    R.SAVE_DIR = tempfile.mkdtemp(prefix='blobber-import-')
+    try:
+        _songbell_save(gd, R.SAVE_DIR, flags={'pip_home': True})
+        g = util.new_game(gd)
+        names = [c.name for c in g.party]
+        g.hooks['begin'](g)
+        t.assertTrue(g.flag('past:peace:rime'))         # the story's canon
+        t.assertEqual(g.mode.title, 'Who goes?')
+        g.mode.sel = 1
+        g.key('enter')                                  # bring your ponies
+        t.assertEqual(g.mode.title, 'Which ponies?')
+        g.key('enter')                                  # the only save
+        t.assertEqual([c.name for c in g.party], names)
+        for c in g.party:
+            t.assertEqual(c.spent, [])
+            t.assertEqual(c.status, 'ok')
+            t.assertEqual(c.hp, c.maxhp)
+            t.assertGreaterEqual(c.level, 5)
+            t.assertGreaterEqual(c.tokens, 2)
+        t.assertFalse(g.has_item('dawnchime'))
+        t.assertTrue(g.has_item('musicbox'))
+        t.assertEqual(g.st.gold, max(gd.GOLD, 77))
+        t.assertTrue(g.flag('past:pip_home'))
+        t.assertTrue(g.flag('past:won'))
+        t.assertFalse(g.flag('past:peace:rime'))        # not this party
+        t.assertIn('fresh again', g.mode.text)
+    finally:
+        R.SAVE_DIR = None
+
+
+def hush_no_rime(t, gd):
+    """Rime lives in Thistledown only if somepony made friends with him."""
+    g = util.new_game(gd)
+    g.st.level, g.st.x, g.st.y, g.st.facing = 'town', 11, 4, 0
+    g.walk(0)                                   # into Rime's square
+    t.assertEqual((g.st.x, g.st.y), (11, 3))
+    g.set_flag('past:peace:rime')
+    g.st.x, g.st.y = 11, 4
+    g.walk(0)
+    t.assertEqual((g.st.x, g.st.y), (11, 4))
+    t.assertEqual(g.mode.title, 'Rime')
+
+
+def _vesper(g, how):
+    g.change_level('lamp', 10, 3, 0)
+    g.modes = g.modes[:1]
+    g.walk(0)                                   # into the lamp room
+    g.key('enter')                              # past the meeting
+    enc = _encounter(g)
+    if how == 'gift':
+        enc.chose(g, 'gift')
+        g.key('enter')
+    else:
+        g.pop()                                 # the choice is made here
+        enc.resolve(g, how, g.party[0], None)
+    for _ in range(6):
+        g.key('enter')
+    g.modes = g.modes[:1]
+
+
+def hush_ending(t, gd):
+    """The letters make Vesper remember; with ember, lens and song the
+    lamp is lit, and the ending remembers her sister."""
+    g = util.new_game(gd)
+    g.give_party('letters')
+    _vesper(g, 'gift')
+    t.assertTrue(g.flag('peace:vesper'))
+    g.give_party('ember')
+    g.give_party('lens')
+    g.set_flag('song')
+    g.st.x, g.st.y, g.st.facing = 10, 2, 0
+    g.walk(0)                                   # the great lamp
+    t.assertTrue(g.st.won)
+    titles = [p['title'] for p in g.mode.pages]
+    t.assertIn('Sisters', titles)
+
+
+def hush_tricked(t, gd):
+    g = util.new_game(gd)
+    _vesper(g, 'mind')
+    t.assertTrue(g.flag('vesper'))
+    t.assertFalse(g.flag('peace:vesper'))
+    for iid in ('ember', 'lens'):
+        g.give_party(iid)
+    g.set_flag('song')
+    g.st.x, g.st.y, g.st.facing = 10, 2, 0
+    g.walk(0)
+    t.assertTrue(g.st.won)
+    titles = [p['title'] for p in g.mode.pages]
+    t.assertNotIn('Sisters', titles)
+
+
+def hush_lamp_waits(t, gd):
+    g = util.new_game(gd)
+    g.set_flag('vesper')
+    g.give_party('ember')
+    g.set_flag('song')
+    g.st.level, g.st.x, g.st.y, g.st.facing = 'lamp', 10, 2, 0
+    g.walk(0)
+    t.assertFalse(g.st.won)
+    t.assertIn('MOONGLASS', g.mode.text)
+    t.assertTrue(g.has_item('ember'))
+
+
+def hush_stones(t, gd):
+    """Three riddles, three verses, and the great stone teaches the
+    song."""
+    g = util.new_game(gd)
+    g.change_level('moor', 16, 11, 0)
+    g.modes = g.modes[:1]
+    g.walk(0)                                   # the first stone asks
+    g.mode.value = 'MIST'
+    g.key('enter')
+    t.assertTrue(g.flag('riddle1'))
+    g.modes = g.modes[:1]
+    g.walk(0)                                   # through, to the niche
+    t.assertTrue(g.flag('verse1'))
+    g.set_flag('verse2')
+    g.set_flag('verse3')
+    g.modes = g.modes[:1]
+    g.st.x, g.st.y, g.st.facing = 18, 11, 1
+    g.walk(0)                                   # onto the great stone
+    t.assertTrue(g.flag('song'))
+
+
+def hush_mist(t, gd):
+    """The heart of the Hush opens at once to the Moonglass."""
+    g = util.new_game(gd, seed=3)
+    for c in g.party:
+        c.iq = 20                               # no failing a roll
+    g.give_party('lens')
+    g.change_level('moor', 12, 3, 0)
+    g.modes = g.modes[:1]
+    g.walk(0)
+    t.assertEqual(g.mode.title, 'The heart of the Hush')
+    g.key('enter')                              # look through the lens
+    g.key('enter')                              # whoever is best
+    g.key('enter')                              # and through
+    t.assertTrue(g.flag('moor:12,2:open'))
+    t.assertEqual((g.st.level, g.st.x, g.st.y), ('moor', 12, 1))
+
+
+def hush_rules(t, gd):
+    """The Hush makes every test a step worse (two deep in it), a
+    Hearthlight a step better; new ponies are grown to fifth level."""
+    import songbell_rules as R
+    g = util.new_game(gd)
+    c = g.party[3]                              # Sterling, Mind d12
+    g.st.level = 'town'
+    t.assertEqual(R.pony_dice(g, c, 'mind').dice[0], 12)
+    t.assertEqual(R.pony_dice(g, c, 'mind', ['hush']).dice[0], 10)
+    t.assertEqual(R.pony_dice(g, c, 'mind', ['deephush']).dice[0], 8)
+    g.give_party('hearthlamp')
+    t.assertEqual(R.pony_dice(g, c, 'mind', ['hush']).dice[0], 12)
+    t.assertEqual(R.pony_dice(g, c, 'mind', ['deephush']).dice[0], 10)
+    g.st.level, g.st.x, g.st.y = 'moor', 1, 3   # standing in the grey
+    t.assertIn('hush', R.tags_here(g))
+    p = R.grow(g, R.make_pony(g, 'Test', dict(
+        race='Pegasus', build='brainy', mark='Musician', virtue='Laughter',
+        quirk='shy')))
+    t.assertEqual(p.level, 5)
+    t.assertGreaterEqual(p.xp, gd.rules.xp_for(5))
+    t.assertEqual(p.hp, p.maxhp)
+
+
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
                    ("Nim's cage", ashen_prisoner)],
@@ -368,6 +563,14 @@ SCENARIOS = {
                  ('the tortoise', song_animals),
                  ("Granny Fern's Pip", song_pip),
                  ('the pony rules', song_rules)],
+    'greyhush': [('ponies brought from The Songbell', hush_import),
+                 ('Rime only if befriended', hush_no_rime),
+                 ('the ending', hush_ending),
+                 ('a tricked keeper', hush_tricked),
+                 ('the lamp waits for all three', hush_lamp_waits),
+                 ('the standing stones', hush_stones),
+                 ('the heart of the Hush', hush_mist),
+                 ('the Hush and growing', hush_rules)],
 }
 
 
