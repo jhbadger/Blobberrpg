@@ -124,6 +124,13 @@ def talk(g, sq, done=None):
     npc = sq['talk']
     done = done or (lambda: None)
     name = npc.get('name', 'A stranger')
+    gate = g.hooks.get('talk_gate')
+    refusal = gate(g, npc) if gate else None
+    if refusal:
+        # a game's reason they won't (or can't) talk yet
+        g.sound.play('menu')
+        g.tell(refusal, done, title=name)
+        return
     if npc.get('backdrop'):
         view = picture_view(npc.get('art', 'unknown'),
                             texture=npc['backdrop'])

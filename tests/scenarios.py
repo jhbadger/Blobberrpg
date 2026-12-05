@@ -230,6 +230,127 @@ def dust_hermit(t, gd):
     t.assertEqual(g.st.gold, gold + 25)
 
 
+# ------------------------------------------------------------ The Songbell
+
+def _encounter(g):
+    from blobber.combat import CombatMode
+    return next(m for m in g.modes if isinstance(m, CombatMode))
+
+
+def _bump(g, lid, x, y, facing):
+    g.change_level(lid, x, y, facing)
+    g.modes = g.modes[:1]
+    g.walk(0)
+
+
+def song_ending(t, gd):
+    """A gift of the music box makes Rime a friend; the three chimes at
+    the tower ring the bell, and the ending remembers him."""
+    g = util.new_game(gd)
+    g.give_party('musicbox')
+    _bump(g, 'cave', 2, 1, 3)               # onto Rime's hoard
+    g.key('enter')                          # past the meeting
+    enc = _encounter(g)
+    enc.chose(g, 'gift')
+    g.key('enter')                          # the music box
+    for _ in range(6):
+        g.key('enter')
+    t.assertTrue(g.flag('peace:rime'))
+    t.assertTrue(g.has_item('bloomchime'))
+    g.give_party('dawnchime')
+    g.give_party('rainchime')
+    g.change_level('town', 9, 4, 0)
+    g.modes = g.modes[:1]
+    g.walk(0)                               # the tower door
+    t.assertTrue(g.st.won)
+    pages = g.mode.pages
+    t.assertTrue(any(p['title'] == 'A new friend' for p in pages))
+
+
+def song_tricked(t, gd):
+    """Tricking Rime gets the chime, but he is no friend."""
+    import songbell_rules as R
+    g = util.new_game(gd)
+    _bump(g, 'cave', 2, 1, 3)
+    g.key('enter')
+    enc = _encounter(g)
+    enc.resolve(g, 'mind', g.party[0], None)
+    t.assertTrue(g.flag('rime') or enc.phase == 'won')
+    t.assertFalse(g.flag('peace:rime'))
+    t.assertEqual(R.called(gd.rules.MONSTERS['rime']), 'Rime')
+
+
+def song_tower_waits(t, gd):
+    g = util.new_game(gd)
+    g.give_party('dawnchime')
+    g.st.x, g.st.y, g.st.facing = 9, 4, 0
+    g.walk(0)
+    t.assertFalse(g.st.won)
+    t.assertTrue(g.has_item('dawnchime'))
+
+
+def song_obstacle(t, gd):
+    """The fallen tree in the Whisperwood is a test, and stays open."""
+    g = util.new_game(gd, seed=4)
+    g.party[3].talents['telekinesis'] = 20      # lift it with magic
+    _bump(g, 'wood', 21, 5, 0)
+    t.assertEqual(g.mode.title, 'A fallen tree')
+    g.mode.sel = 1
+    g.key('enter')                              # lift it with magic
+    g.key('enter')                              # Sterling tries
+    for _ in range(4):
+        g.key('enter')
+    t.assertTrue(g.flag(g.sqkey(21, 4, ':open')))
+    g.modes = g.modes[:1]
+    t.assertEqual((g.st.x, g.st.y), (21, 3))
+
+
+def song_animals(t, gd):
+    """Only a pony who speaks with animals understands the tortoise."""
+    from blobber.talk import talk
+    g = util.new_game(gd)
+    sq = g.levels['wood'].legend['o']
+    for c in g.party:
+        c.talents.pop('animals', None)
+    g.st.level = 'wood'
+    talk(g, sq)
+    t.assertIn('speak with animals', g.mode.text)
+
+
+def song_pip(t, gd):
+    g = util.new_game(gd)
+    fern = npc(g, 'town', 'g')
+    t.assertIn('BRAMBLEHOLLOW', answer(g, fern, 'pip'))
+    t.assertFalse(g.has_item('musicbox'))
+    g.set_flag('pip')
+    answer(g, fern, 'pip')
+    t.assertTrue(g.has_item('musicbox'))
+    t.assertTrue(g.flag('pip_home'))
+
+
+def song_rules(t, gd):
+    """Ponies are made as the book makes them, and grow by what they
+    used."""
+    import songbell_rules as R
+    g = util.new_game(gd)
+    c = R.make_pony(g, 'Test', dict(race='Earth Pony', build='strong',
+                                    mark='Steadfast', virtue='Loyalty',
+                                    quirk='dark'))
+    t.assertEqual((c.st, c.iq, c.lk), (8, 4, 6))
+    t.assertEqual(c.talents['stout'], 8)        # the kind's own talent
+    t.assertEqual(c.maxhp, 12)
+    t.assertEqual(R.step(4, -1), R.WORST)
+    t.assertEqual(R.step(12), 20)
+    r = R.test(g.rng, [4], 9)                   # the Exploding Hoof
+    t.assertTrue(r.exploded)
+    c.used = {'lk': 5, 'talents': ['stout']}
+    c.tokens = 0
+    R.level_up(c, g.rng)
+    t.assertEqual(c.lk, 8)
+    t.assertEqual(c.talents['stout'], 10)
+    t.assertEqual(c.tokens, 2)
+
+
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
                    ("Nim's cage", ashen_prisoner)],
@@ -240,6 +361,13 @@ SCENARIOS = {
                   ('the way into the bunker', dust_bunker_way),
                   ('mutations and radiation', dust_mutation_rules),
                   ("Grue's medicine", dust_hermit)],
+    'songbell': [('the ending', song_ending),
+                 ('a tricked drake', song_tricked),
+                 ('the tower waits for all three', song_tower_waits),
+                 ('the fallen tree', song_obstacle),
+                 ('the tortoise', song_animals),
+                 ("Granny Fern's Pip", song_pip),
+                 ('the pony rules', song_rules)],
 }
 
 

@@ -1,0 +1,1663 @@
+#!/usr/bin/env python3
+"""The Songbell: a fourth game for the Blobber engine, after the rules of
+the storytelling game Tails of Equestria.
+
+In the Vale of Amberlea the village of Thistledown keeps the Songbell, a
+bell whose three chimes ring in the dawn, call the rain and wake the
+spring flowers.  One frosty night the chimes went missing, and a trail of
+icy hoofprints, no, claw prints, leads away from the tower.  Six young
+ponies set out to bring them home: one is somewhere in the Whisperwood,
+one under Pebble Hill, and one up on Frostpeak, where something lonely
+lives in the ice.
+
+The ponies are made as the book makes them: a kind (earth pony, unicorn,
+pegasus), a virtue, Body, Mind and Charm dice, a Destiny Mark (their
+special talent), a quirk, and friendship tokens.  Creatures are met, not
+fought: the ponies make friends, outwit them, slip away, offer a gift,
+and only if all else fails, scuffle.  The rules are in songbell_rules.py.
+
+Run it with ./songbell (Python 3 with Tk, nothing else).  The game is
+saved to ~/.songbell.json.  ./songbell --selftest checks the maps.
+"""
+
+import os
+import sys
+
+# Pydroid starts a script as a Tk app only if the script itself
+# imports tkinter; the engine importing it is not enough.
+try:
+    import tkinter                                     # noqa: F401
+except ImportError:
+    pass
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import blobber                                         # noqa: E402
+from blobber import rules                              # noqa: E402
+import songbell_rules                                  # noqa: E402
+import songbell_art                                    # noqa: E402,F401
+
+ID = 'songbell'
+TITLE = 'The Songbell'
+SUBTITLE = 'Three chimes are missing. Six friends go to find them.'
+TITLE_ART = 'sb_title'
+ICON = 'sb_icon'
+
+INTRO = [
+    "In the Vale of Amberlea, where the apple orchards run down to the "
+    "river, there is a village called THISTLEDOWN, and in the middle of "
+    "Thistledown is a tower, and in the tower is the SONGBELL.",
+
+    "The Songbell has three chimes. The Dawn Chime wakes the sun. The Rain "
+    "Chime calls the clouds to water the fields. The Bloom Chime, rung "
+    "once a year, wakes the flowers after winter. Nopony remembers a year "
+    "it was not rung.",
+
+    "Then, one frosty night, the chimes went missing. In the morning the "
+    "tower was rimed with ice, and a trail of big, clawed footprints led "
+    "away into the snow. The sun came up late and sulky. The clouds are "
+    "wandering. And spring is a week overdue.",
+
+    "Mayor Clover Hayes has asked for help, and six young ponies have "
+    "stepped forward. The Librarian thinks the chimes were dropped as "
+    "whoever took them flew away: one in the WHISPERWOOD, one under "
+    "PEBBLE HILL, and one high on FROSTPEAK.\n\n"
+    "Bring the chimes home. And maybe find out who took them, and why.",
+]
+WELCOME = "Thistledown. The Songbell's tower stands silent in the square."
+DEATH = "Everypony is worn out. Kindly folk find you and carry you home " \
+        "to Thistledown, where Dr Hazel tucks you up with cocoa."
+
+HELP = """Walk: arrow keys or W A S D (Q and E step sideways).
+Enter or Space: deal with what's in front of you (doors, shops, ponies)
+or here.
+C: %s.   1-6: a pony's sheet (talents, quirk, things).
+M: the map.   F: search for hidden ways.
+Esc: the game menu (save, sound, quit).   ?: this help.
+
+Mouse or touch: tap the left or right of the view to turn, the middle to \
+walk (the bottom of the middle to step back); tap a pony for their sheet.
+
+Meeting creatures: make friends (Charm), outwit them (Mind), slip away \
+(Body), or offer a gift they'd like. Friendship tokens (the hearts) let \
+you roll again when it goes wrong, and friends may chip in theirs. \
+Scuffling is the last resort: nopony is ever badly hurt, but friends \
+made are worth twice as much as creatures chased off."""
+
+GOLD = 60
+SUPPLIES = {}
+START = ('town', 9, 5, 0)
+
+CHROME = dict(background='sb_meadow', bg_shade=0.75, frame='sb_frame',
+              bevel=('#f0d8c0', '#4a2a3a'), moss=False,
+              ornament='sb_ornament', paper=('#f4e4c8', '#b08a6a'),
+              roller=('#8a4a6a', '#f0c0d8'))
+
+WORDS = {
+    'continue': 'Go on with the adventure',
+    'new_game': 'Begin a new adventure',
+    'credit': 'After the rules of Tails of Equestria',
+    'money': 'coins',
+    'found_money': 'You find %d coins.',
+    'chest_money': 'Inside are %d coins.',
+    'magic': 'talent', 'Magic': 'Talents', 'Traits': 'Talents',
+    'points': 'talents', 'Points': 'Talents', 'pts': 'Talents', 'sp': 'TL',
+    'cast': 'Use a talent', 'cast_short': 'Talent', 'casts': 'uses',
+    'pts': 'Quirk',
+    'who_casts': 'Who uses a talent?',
+    'none_cast': 'Nopony has a talent to use here.',
+    'too_few': '%s is too tired for that.',
+    'help_cast': 'use a talent',
+    'race': 'Kind', 'race_pick': 'What kind of pony?',
+    'class': 'Mark', 'class_pick': 'Choose a Destiny Mark',
+    'slot_weapon': 'Tool', 'slot_armor': 'Barding', 'slot_shield': 'Saddle',
+    'slot_helm': 'Hat', 'slot_gloves': 'Shoes', 'slot_ring': 'Trinket',
+    'armour_class': 'Barding',
+    'new_hero': 'A new pony',
+    'name_hero': 'And what is this pony called?',
+    'can_train': '%s has grown: the Mayor would like a word.',
+    'trainable': 'Grown',
+    'roster_ac': 'Tok', 'roster_hits': 'Stam',
+    'ok': 'OK', 'dead': 'Fainted', 'poisoned': 'Sniffly',
+    'paralyzed': 'Dizzy', 'asleep': 'Dozing', 'stoned': 'Frozen',
+    'is_poisoned': '%s comes over all sniffly!',
+    'is_paralyzed': '%s is dizzy!',
+    'poison_kills': '%s sneezes and faints!',
+    'is_cured': '%s feels much better.',
+    'light_out': 'Your light fades out.',
+    'too_bright': "There's light enough out here.",
+    'guild': 'the Town Hall', 'Guild': 'The Town Hall',
+    'g_train': 'Be thanked for your deeds',
+    'g_add': 'Ask a pony to join you',
+    'g_remove': 'Leave a pony at %s',
+    'g_create': 'Meet a new pony',
+    'g_order': 'Change who walks in front',
+    'g_retire': 'Say goodbye to a pony',
+    'training': 'Growing',
+    'shop': "Barley's General Store", 'temple': "Dr Hazel's Clinic",
+    'inn': 'The Cosy Kettle', 'sage': 'The Library',
+    'heal_wounds': 'Patch up scrapes', 'raise': 'Wake up',
+    'healed': 'Dr Hazel dabs on ointment and hands out lollipops.',
+    'rest': 'Stay the night',
+    'rested': 'You sleep in feather beds at the Cosy Kettle. Stamina '
+              'and talents are restored, and the game is saved.',
+    'morning': 'The sun comes up, a little late and a little sulky.',
+    'counsel': 'Ask for advice',
+    'lore': 'Ask about the Songbell',
+}
+
+# A pony grows slowly: a few experience for each creature met, more for
+# friends made.  By the top of Frostpeak a party is about fifth level.
+rules.XP_TABLE[:] = [0, 0, 30, 70, 120, 190, 280, 400, 550, 750, 1000, 1300,
+                     1700, 2200]
+
+# ------------------------------------------------------------ the things
+#
+# Tools held in the hoof make a talent's die one step better ('upgrade');
+# barding and hats keep off a stamina point or two in a scuffle ('guard').
+
+rules.ITEMS.clear()
+rules.ITEMS.update({
+    # tools of a pony's trade
+    'lute':        dict(name='Lute', kind='tool', upgrade='flair:music',
+                        price=30, text='Music one step better.'),
+    'whisk':       dict(name='Silver Whisk', kind='tool',
+                        upgrade='flair:baking', price=20,
+                        text='Baking one step better.'),
+    'jesterbells': dict(name='Jingle Bells', kind='tool',
+                        upgrade='flair:comedy', price=15,
+                        text='Comedy one step better.'),
+    'sewingkit':   dict(name='Sewing Kit', kind='tool',
+                        upgrade='flair:fashion', price=20,
+                        text='Fashion one step better.'),
+    'fieldguide':  dict(name='Field Guide', kind='tool',
+                        upgrade='knowledge:nature', price=25,
+                        text='Nature Lore one step better.'),
+    'almanac':     dict(name='Old Almanac', kind='tool',
+                        upgrade='knowledge:history', price=25,
+                        text='History one step better.'),
+    'runebook':    dict(name='Book of Runes', kind='tool',
+                        upgrade='knowledge:magic', price=35,
+                        text='Magic Lore one step better.'),
+    'medbag':      dict(name='Doctor\'s Bag', kind='tool',
+                        upgrade='healing', price=30,
+                        text='Healing Touch one step better.'),
+    'birdwhistle': dict(name='Bird Whistle', kind='tool',
+                        upgrade='animals', price=20,
+                        text='Speak with Animals one step better.'),
+    'pitons':      dict(name='Climbing Pitons', kind='tool',
+                        upgrade='skill:climbing', price=25,
+                        text='Climbing one step better.'),
+    'horseshoes':  dict(name='Iron Horseshoes', kind='tool',
+                        upgrade='skill:bucking', price=30,
+                        text='Bucking one step better.'),
+    'wand':        dict(name='Crystal Horn-Ring', kind='tool',
+                        upgrade='telekinesis', price=40,
+                        text='Telekinesis one step better.'),
+    # barding and hats
+    'padded':      dict(name='Padded Barding', kind='armor', guard=1,
+                        price=25,
+                        text='Keeps off a stamina point in a scuffle.'),
+    'quilted':     dict(name='Quilted Coat', kind='armor', guard=2,
+                        price=70,
+                        text='Keeps off two stamina points in a scuffle, '
+                             'and it is ever so warm.'),
+    'helmet':      dict(name='Riding Helmet', kind='helm', guard=1,
+                        price=20,
+                        text='Keeps off a stamina point in a scuffle.'),
+    'woolhat':     dict(name='Woolly Hat', kind='helm', price=6,
+                        text='A bobble hat. It does nothing at all, but '
+                             'it looks lovely.'),
+    'spectacles':  dict(name='Spectacles', kind='ring', price=25,
+                        text='For a pony who needs glasses: no more '
+                             'squinting.'),
+    'clover':      dict(name='Four-Leaf Clover', kind='ring', price=0,
+                        text='Lucky! Found, never bought.'),
+    # snacks and supplies
+    'apple':       dict(name='Apple', kind='potion', use='heal',
+                        amount='1d4', price=2, verb='munches',
+                        text='A crunchy apple: 1d4 stamina (Enter).'),
+    'honeycake':   dict(name='Honey Cake', kind='potion', use='heal',
+                        amount='1d6+1', price=5, verb='eats',
+                        text='Sticky and sweet: 1d6+1 stamina (Enter). '
+                             'Some creatures love them.'),
+    'picnic':      dict(name='Picnic Basket', kind='potion', use='heal',
+                        amount='2d4+3', price=10, verb='unpacks',
+                        text='Sandwiches and lemonade: 2d4+3 stamina '
+                             '(Enter).'),
+    'ponybalm':    dict(name='Ponybalm', kind='potion', use='cure',
+                        price=6, verb='dabs on',
+                        text='Soothes sniffles and dizziness (Enter). '
+                             'Carrying it keeps hay fever away.'),
+    'lantern':     dict(name='Lantern', kind='torch', use='light',
+                        light=3.5, turns=180, price=4, verb='lights',
+                        text='Light in the dark (Enter).'),
+    # gifts
+    'ribbon':      dict(name='Silk Ribbon', kind='misc', price=4,
+                        text='A long red ribbon. Birds adore them.'),
+    'button':      dict(name='Brass Button', kind='misc', price=2,
+                        text='A bright brass button. Shiny!'),
+    'gem':         dict(name='Glittering Gem', kind='misc', price=30,
+                        text='A gem that catches the light. Anything '
+                             'that loves shiny things would love this.'),
+    'musicbox':    dict(name='Music Box', kind='misc', price=0,
+                        text='Granny Fern\'s music box. Wind it and it '
+                             'plays the old Thistledown lullaby.'),
+    # the quest
+    'dawnchime':   dict(name='Dawn Chime', kind='quest', price=0,
+                        text='A golden chime, warm to the touch. It hums '
+                             'like a sunrise.'),
+    'rainchime':   dict(name='Rain Chime', kind='quest', price=0,
+                        text='A silver chime, cool and beaded with dew.'),
+    'bloomchime':  dict(name='Bloom Chime', kind='quest', price=0,
+                        text='A rose-pink chime. Where it lies, little '
+                             'flowers open.'),
+})
+rules.LOOT[:] = ['apple', 'apple', 'honeycake', 'lantern', 'button',
+                 'ribbon']
+
+# ------------------------------------------------------- the creatures
+#
+# body and mind are dice; friend, trick and escape are how hard it is to
+# befriend, outwit or slip away from them (None: it can't be done);
+# heart is the virtue they warm to; likes, the gifts they'd take; temper
+# 'shy' means a failed approach only makes them back off, 'cross' that it
+# costs the leader 'grump' stamina.
+
+rules.UNLIVING.clear()
+rules.MONSTERS.clear()
+rules.MONSTERS.update({
+    # Whisperwood
+    'squirrel':  dict(name='Squirrel', plural='Squirrels', art='squirrel',
+                      level=1, hp='1d4+1', body=4, mind=4, friend=3,
+                      trick=3, escape=2, xp=6, tags=['animal', 'playful',
+                                                     'quick'],
+                      heart='Laughter', likes=['apple', 'honeycake'],
+                      temper='shy', group=(2, 5),
+                      meet='A gang of squirrels drops out of the trees, '
+                           'chattering.',
+                      mood='They want to know what is in your '
+                           'saddlebags.',
+                      befriend='The squirrels chatter happily and scamper '
+                               'off, waving their tails.',
+                      tricked='You point at a pine cone. The squirrels all '
+                              'look. By the time they look back, you have '
+                              'gone.',
+                      shy='The squirrels scatter up the trunks, then peek '
+                          'back down.',
+                      gift='apple',
+                      gift_msg='The squirrels bring you a perfect apple '
+                               'from somewhere.'),
+    'bees':      dict(name='Bee', plural='Bees', art='bee', level=1,
+                      hp='1d3', body=4, mind=3, friend=4, trick=3,
+                      escape=3, xp=7, tags=['bug', 'grumpy', 'quick',
+                                            'flowers'],
+                      heart='Generosity', likes=['honeycake'],
+                      temper='cross', grump='1d2', group=(3, 6),
+                      meet='A cloud of bees comes buzzing out of a hollow '
+                           'tree. They do not look pleased.',
+                      mood='They think you are after their honey.',
+                      react='Bzzz! A bee stings %s.',
+                      badluck='Somepony sneezes right into the hive.',
+                      befriend='The bees decide you are harmless, and go '
+                               'back to their flowers.',
+                      tricked='You hum like a much bigger bee. The bees '
+                              'bow, very confused, and let you pass.'),
+    'magpies':   dict(name='Magpie', plural='Magpies', art='magpie',
+                      level=1, hp='1d4+1', body=4, mind=6, friend=4,
+                      trick=5, escape=3, xp=8, tags=['animal', 'shiny',
+                                                     'proud', 'high'],
+                      heart='Generosity', likes=['button', 'ribbon', 'gem'],
+                      temper='cross', grump='1d2', group=(2, 4),
+                      range=True, shoots='pecks at',
+                      meet='Magpies, black and white and bold, hop along '
+                           'a branch to look at you.',
+                      mood='They are looking at anything that shines.',
+                      react='A magpie pecks %s.',
+                      befriend='The magpies cackle and bob their heads: '
+                               'friends of the Queen, then.',
+                      tricked='You toss a pebble into the bushes and shout '
+                              '"Diamond!" Off they go.'),
+    'badger':    dict(name='Badger', plural='Badgers', art='badger',
+                      level=2, hp='2d4+2', body=8, mind=4, friend=5,
+                      trick=4, escape=4, xp=12, tags=['animal', 'grumpy'],
+                      heart='Honesty', likes=['honeycake'],
+                      temper='cross', grump='1d3', group=(1, 2),
+                      meet='A badger backs out of its sett and glares.',
+                      mood='Woken up at the wrong time of day, and cross '
+                           'about it.',
+                      react='The badger snaps at %s.',
+                      befriend='The badger grunts. You may go, it '
+                               'supposes. Quietly.',
+                      tricked='You tell the badger it is night-time '
+                              'already. It yawns and goes back to bed.'),
+    'puffcaps':  dict(name='Puffcap', plural='Puffcaps', art='puffcap',
+                      level=2, hp='1d6', body=3, mind=6, friend=4,
+                      trick=6, escape=3, xp=10, tags=['playful',
+                                                      'flowers'],
+                      heart='Laughter', likes=['ribbon'], temper='shy',
+                      group=(2, 5),
+                      meet='Little mushroom folk pop up out of the moss, '
+                           'giggling.',
+                      mood='They want to play. They will not stop asking.',
+                      shy='The puffcaps sulk, and puff spores at your '
+                          'hooves.',
+                      befriend='You play tag until the puffcaps fall over '
+                               'laughing. They wave you on.',
+                      tricked='"Hide and seek! You hide!" The puffcaps '
+                              'are still hiding now.',
+                      gift='honeycake',
+                      gift_msg='The puffcaps press a honey cake on you: '
+                               'they found it, and it is a bit mossy.'),
+    'grumbleroot': dict(name='Grumbleroot', plural='Grumbleroots',
+                        art='troll', level=3, unique=True, hp='4d4+8',
+                        body=10, mind=4, friend=5, trick=5, escape=None,
+                        xp=60, tags=['grumpy', 'proud'], heart='Honesty',
+                        likes=['honeycake', 'picnic'], temper='cross',
+                        grump='1d3',
+                        meet='Under the bridge lives a troll, a big mossy '
+                             'one with a nose like a turnip. He climbs up '
+                             'and plants himself in the middle of the '
+                             'bridge. "TOLL!" he booms. "Nopony crosses '
+                             'Grumbleroot\'s bridge without paying the '
+                             'TOLL!"',
+                        mood='He doesn\'t say what the toll is. You get '
+                             'the feeling he doesn\'t know either.',
+                        react='"BAH!" Grumbleroot stamps, and the bridge '
+                              'bounces %s right off it.',
+                        befriend='Grumbleroot sniffs, and wipes his nose. '
+                                 '"Nopony ever just TALKED to me before." '
+                                 'He stands aside, and waves you over, and '
+                                 'waves again when you are across.',
+                        tricked='"The toll is a riddle, of course," you '
+                                'tell him, and ask him one. He is still '
+                                'thinking about it when you reach the '
+                                'other side.',
+                        flee='Grumbleroot sits down with a thump and '
+                             'sulks under his bridge.',
+                        beaten='Grumbleroot climbs back under his bridge, '
+                               'grumbling.'),
+    'glimmerwing': dict(name='Glimmerwing', plural='Glimmerwings',
+                        art='magpiequeen', level=3, unique=True,
+                        hp='4d4+6', body=8, mind=10, friend=6, trick=7,
+                        escape=None, xp=80, tags=['animal', 'shiny',
+                                                  'proud', 'high'],
+                        heart='Generosity', likes=['gem'],
+                        temper='cross', grump='1d3', range=True,
+                        shoots='swoops at',
+                        meet='At the top of the great oak, in a nest woven '
+                             'of ribbon and wire and lost spoons, sits '
+                             'GLIMMERWING, Queen of the Magpies. Something '
+                             'golden gleams under her: the Dawn Chime! '
+                             '"Mine," she says. "It fell out of the sky. '
+                             'Everything that falls out of the sky is '
+                             'mine."',
+                        mood='Her bright eyes go to anything that '
+                             'glitters.',
+                        react='Glimmerwing flaps and screeches, and her '
+                              'magpies pelt %s with twigs.',
+                        befriend='Glimmerwing turns the matter over, and '
+                                 'decides a Queen can be gracious. "Take '
+                                 'your noisy bell. It woke me every '
+                                 'morning anyway."',
+                        tricked='You tell Glimmerwing that the chime is '
+                                'cursed to tarnish anything else it '
+                                'touches. She shoves it out of the nest '
+                                'very quickly indeed.',
+                        flee='Glimmerwing flaps off to a higher branch, '
+                             'scolding.',
+                        beaten='Glimmerwing flaps away in a huff, '
+                               'leaving the chime behind.'),
+    # Pebble Hill
+    'bats':      dict(name='Bat', plural='Bats', art='bat', level=2,
+                      hp='1d4', body=4, mind=4, friend=4, trick=4,
+                      escape=3, xp=8, tags=['animal', 'quick', 'shy',
+                                            'high'],
+                      heart='Kindness', likes=['apple'], temper='shy',
+                      group=(3, 6),
+                      meet='Bats unfold from the ceiling, squeaking.',
+                      mood='Your light hurts their eyes.',
+                      shy='The bats swirl about your heads and settle '
+                          'again, grumbling.',
+                      befriend='You cover your light, and talk softly. '
+                               'The bats hang back up, and squeak '
+                               'goodbye.',
+                      tricked='You make an owl noise. The bats are gone '
+                              'in a flutter.'),
+    'moles':     dict(name='Mole', plural='Moles', art='mole', level=2,
+                      hp='1d6+1', body=6, mind=4, friend=5, trick=4,
+                      escape=3, xp=10, tags=['animal', 'grumpy', 'proud'],
+                      heart='Loyalty', likes=['honeycake', 'picnic'],
+                      temper='cross', grump='1d2', group=(2, 4),
+                      meet='Moles in little hard hats pop out of the '
+                           'floor, waving shovels.',
+                      mood='"Trespassers! In the King\'s tunnels!"',
+                      react='A mole whacks %s.',
+                      befriend='The moles salute with their shovels: '
+                               'friends of the tunnels may pass.',
+                      tricked='"The King wants you, quick!" you tell '
+                              'them, and the moles dive back underground '
+                              'in a hurry.'),
+    'beetles':   dict(name='Beetle', plural='Beetles', art='beetle',
+                      level=2, hp='2d4', body=6, mind=3, friend=5,
+                      trick=3, escape=3, xp=10, tags=['bug', 'shiny'],
+                      heart='Kindness', likes=['apple'], temper='cross',
+                      grump='1d2', group=(2, 4),
+                      meet='Big blue beetles, shiny as polished boots, '
+                           'come clicking out of a crack.',
+                      mood='They seem to think you are dinner. Or '
+                           'possibly a rock.',
+                      react='A beetle nips %s.',
+                      befriend='The beetles click their jaws in a '
+                               'friendly sort of way, and trundle off.',
+                      tricked='You roll a pebble away down the tunnel. '
+                              'The beetles all trundle after it.'),
+    'rocklings': dict(name='Rockling', plural='Rocklings', art='rockling',
+                      level=3, hp='2d4+3', body=8, mind=4, friend=6,
+                      trick=4, escape=4, xp=14, tags=['proud', 'shiny'],
+                      heart='Honesty', likes=['gem'], temper='cross',
+                      grump='1d3', group=(1, 3),
+                      meet='What you took for a heap of rocks stands up. '
+                           'Rocklings: little pebble people with crystal '
+                           'eyes.',
+                      mood='They are very proud of their crystals.',
+                      react='A rockling bonks %s.',
+                      befriend='You admire their crystals honestly and at '
+                               'length. The rocklings glow pink with '
+                               'pleasure.',
+                      tricked='"Look, a rock slide!" The rocklings all '
+                              'lie down and pretend to be rocks. They are '
+                              'very good at it.'),
+    'glowworms': dict(name='Glow-worm', plural='Glow-worms', art='glowworm',
+                      level=2, hp='1d4', body=3, mind=4, friend=3,
+                      trick=4, escape=2, xp=6, tags=['bug', 'shy',
+                                                     'shiny'],
+                      heart='Kindness', likes=['apple'], temper='shy',
+                      group=(3, 6),
+                      meet='A string of little green lights drifts down '
+                           'from the ceiling: glow-worms.',
+                      mood='They are shy, and they are lost.',
+                      shy='The glow-worms go dark and hide.',
+                      befriend='You show the glow-worms the way back to '
+                               'their cave, and they light yours for a '
+                               'while.',
+                      gift='lantern',
+                      gift_msg='The glow-worms fill an old lantern with '
+                               'their light for you.'),
+    'moleking':  dict(name='the Rockmole King', plural='Rockmole Kings',
+                      art='moleking', level=4, unique=True, hp='5d4+10',
+                      body=10, mind=6, friend=6, trick=6, escape=None,
+                      xp=110, tags=['animal', 'grumpy', 'proud'],
+                      heart='Loyalty', likes=['picnic', 'honeycake'],
+                      temper='cross', grump='1d3',
+                      meet='The tunnel opens into a hall dug out of the '
+                           'living rock and lit with jars of glow-worms. '
+                           'On a throne of old mine carts sits the '
+                           'ROCKMOLE KING, fat and velvety in a tin crown. '
+                           'On a cushion beside him, a silver chime: the '
+                           'Rain Chime! "It fell through my roof," he '
+                           'says. "It is MY chime now, and it rains on '
+                           'nopony."',
+                      mood='He hates the rain. It floods his tunnels.',
+                      react='"GUARDS!" The King\'s moles pile onto %s.',
+                      befriend='The King listens, and harrumphs, and '
+                               'listens some more. "Hmph. If the village '
+                               'will dig me a proper drain... then take '
+                               'your chime, and welcome."',
+                      tricked='You convince the King the chime calls '
+                              'worms to whoever holds it. He has never '
+                              'given anything away so fast.',
+                      flee='The King dives into a hole in the floor.',
+                      beaten='The King dives down a hole, and his moles '
+                             'after him.'),
+    # Frostpeak
+    'goats':     dict(name='Mountain Goat', plural='Mountain Goats',
+                      art='goat', level=3, hp='2d4+2', body=8, mind=4,
+                      friend=5, trick=4, escape=5, xp=14,
+                      tags=['animal', 'proud', 'high'], heart='Loyalty',
+                      likes=['apple'], temper='cross', grump='1d3',
+                      group=(1, 3),
+                      meet='Goats with curling horns stand across the '
+                           'path, chewing.',
+                      mood='"This path is OURS," they say, chewing.',
+                      react='A goat butts %s.',
+                      befriend='The goats chew it over, and move aside.',
+                      tricked='"Is that a cabbage up there?" It is not. '
+                              'The goats go to look anyway.'),
+    'snowhares': dict(name='Snow Hare', plural='Snow Hares',
+                      art='snowhare', level=2, hp='1d4+1', body=4,
+                      mind=4, friend=3, trick=4, escape=3, xp=7,
+                      tags=['animal', 'quick', 'shy', 'playful'],
+                      heart='Kindness', likes=['apple'], temper='shy',
+                      group=(2, 4),
+                      meet='White hares sit up in the snow, ears high.',
+                      mood='Very shy, and very curious.',
+                      shy='The hares bolt, and creep back.',
+                      befriend='The hares come close enough to sniff your '
+                               'hooves, then hop away, satisfied.'),
+    'frostsprites': dict(name='Frost Sprite', plural='Frost Sprites',
+                         art='frostsprite', level=3, hp='1d6+2', body=4,
+                         mind=8, friend=5, trick=6, escape=4, xp=14,
+                         tags=['playful', 'quick', 'shiny'],
+                         heart='Laughter', likes=['ribbon', 'button'],
+                         temper='cross', grump='1d2', group=(2, 4),
+                         range=True, shoots='flings a snowball at',
+                         meet='Tiny glittering sprites whirl out of the '
+                              'snow, giggling.',
+                         mood='They want a snowball fight. Or to start '
+                              'one, anyway.',
+                         react='A sprite drops a heap of snow on %s.',
+                         befriend='You laugh along, and the sprites '
+                                  'swirl round you in a glittering '
+                                  'cloud, and away.',
+                         tricked='"Bet you can\'t catch the wind!" They '
+                                 'are still trying.'),
+    'snowbear':  dict(name='Snow Bear', plural='Snow Bears',
+                      art='snowbear', level=4, hp='4d4+6', body=10,
+                      mind=4, friend=6, trick=5, escape=5, xp=24,
+                      tags=['animal', 'grumpy'], heart='Kindness',
+                      likes=['honeycake', 'picnic'], temper='cross',
+                      grump='1d4', group=(1, 1),
+                      meet='A snow bear rears up out of a drift, huge and '
+                           'shaggy, and roars.',
+                      mood='It has a thorn in its paw, and it is very '
+                           'cross about it.',
+                      react='The bear swats %s.',
+                      befriend='Somepony gets the thorn out. The bear '
+                               'licks its paw, and then your face, and '
+                               'lumbers off quite happy.',
+                      tricked='You pelt a tree with snowballs until the '
+                              'bear decides the tree did it.'),
+    'rime':      dict(name='Rime', plural='Rimes', art='drake', level=5,
+                      unique=True, hp='6d4+12', body=12, mind=8, friend=6,
+                      trick=7, escape=None, xp=200, tags=['proud',
+                                                          'shiny'],
+                      heart='Kindness', likes=['musicbox'],
+                      temper='shy',
+                      meet='In a cave of blue ice, on a heap of everything '
+                           'shiny he has found, curls a frost drake: '
+                           'young, not much bigger than a pony, his '
+                           'scales like frost on a window. Round his neck '
+                           'on a string hangs the Bloom Chime.\n\n'
+                           '"Go away," he says, and frost smokes from his '
+                           'nose. "It\'s mine. It\'s the only thing that '
+                           'ever sang for me."',
+                      mood='He is not cross. He is lonely. Up here there '
+                           'is only the wind.',
+                      shy='Rime turns his back on you, and frost creeps '
+                          'up the walls.',
+                      befriend='Rime\'s eyes fill with icy tears. "I '
+                               'used to hear the bell from up here," he '
+                               'says. "Every morning. I just wanted it '
+                               'to ring for ME." He lifts the chime from '
+                               'his neck and gives it to you, and asks, '
+                               'very quietly, if he can come and hear it '
+                               'ring.',
+                      tricked='You tell Rime the chime will only sing '
+                              'in Thistledown, rung by the Songbell. He '
+                              'gives it up, very sadly, and you leave him '
+                              'there in the cold.',
+                      flee='Rime flaps off into the blizzard, crying.',
+                      beaten='Rime flees out into the blizzard, and the '
+                             'Bloom Chime falls into the snow.'),
+    # Bramblehollow
+    'hedgehogs': dict(name='Hedgehog', plural='Hedgehogs', art='hedgehog',
+                      level=1, hp='1d4', body=4, mind=3, friend=3,
+                      trick=3, escape=2, xp=5, tags=['animal', 'shy'],
+                      heart='Kindness', likes=['apple'], temper='shy',
+                      group=(2, 4),
+                      meet='Hedgehogs snuffle out of the brambles.',
+                      mood='They roll up whenever anypony moves.',
+                      shy='The hedgehogs roll up into prickly balls.',
+                      befriend='The hedgehogs unroll and snuffle away '
+                               'contentedly.'),
+    'thornhog':  dict(name='the Thornhog', plural='Thornhogs',
+                      art='thornhog', level=2, unique=True, hp='3d4+6',
+                      body=8, mind=4, friend=4, trick=4, escape=None,
+                      xp=50, tags=['animal', 'grumpy'], heart='Kindness',
+                      likes=['apple', 'honeycake'], temper='cross',
+                      grump='1d3',
+                      meet='A hedgehog the size of a haycart lies across '
+                           'the path, bristling with thorns as long as '
+                           'your leg. Behind it, in a hollow log, '
+                           'somepony small is crying.',
+                      mood='It is not hunting anypony. It is guarding '
+                           'its blackberries.',
+                      react='The Thornhog bristles, and pricks %s.',
+                      befriend='The Thornhog snuffles, and shuffles '
+                               'aside, and even lets you take a '
+                               'blackberry each.',
+                      tricked='You shake the bushes on the far side of '
+                              'the clearing. The Thornhog trundles off to '
+                              'see who is after its berries.',
+                      flee='The Thornhog rolls away into the brambles.',
+                      beaten='The Thornhog rolls away into the brambles.'),
+})
+for _k, _m in rules.MONSTERS.items():
+    _m.setdefault('ac', 0)
+    _m.setdefault('dmg', '1d2')
+    _m.setdefault('gold', '0')
+    _m.setdefault('group', (1, 1))
+    _m.setdefault('hits', 1)
+
+KITS = {
+    'Musician': ['lute'], 'Baker': ['whisk'], 'Clown': ['jesterbells'],
+    'Designer': ['sewingkit'], 'Naturalist': ['fieldguide'],
+    'Scholar': ['almanac'], 'Spellsmith': ['runebook'],
+    'Healer': ['medbag'], 'Animal Friend': ['birdwhistle'],
+    'Climber': ['pitons'], 'Bucker': ['horseshoes'],
+    'Earth Pony': ['padded'], 'Unicorn': ['padded'], 'Pegasus': ['padded'],
+}
+
+# The ponies of Thistledown, ready to go.  Body/Mind/Charm and talents
+# are made as the book makes them.
+
+
+def _pony(name, race, mark, build, virtue, quirk, gear, pack=()):
+    earth = race == 'Earth Pony'
+    st, iq = ((8 if earth else 6), 4) if build == 'strong' else \
+        ((6 if earth else 4), 6)
+    tid = songbell_rules.MARKS[mark][0]
+    talents = {tid: 6}
+    kt = songbell_rules.KIND_TALENT[race]
+    talents[kt] = 8 if kt == tid else 6
+    return dict(name=name, race=race, cls=mark, st=st, iq=iq, lk=6,
+                gear=list(gear), pack=list(pack),
+                set=dict(talents=talents, quirk=quirk, virtue=virtue,
+                         tokens=2, used={}, spent=[],
+                         emblem=songbell_rules.MARKS[mark][1]))
+
+
+PARTY = [
+    _pony('Bramble', 'Earth Pony', 'Bucker', 'strong', 'Loyalty', 'fuse',
+          ['horseshoes', 'padded'], ['apple']),
+    _pony('Juniper', 'Pegasus', 'Animal Friend', 'strong', 'Kindness',
+          'shy', ['birdwhistle', 'padded'], ['honeycake']),
+    _pony('Marigold', 'Earth Pony', 'Baker', 'brainy', 'Generosity',
+          'silly', ['whisk', 'padded'], ['honeycake', 'honeycake']),
+    _pony('Sterling', 'Unicorn', 'Spellsmith', 'brainy', 'Magic', 'dark',
+          ['runebook', 'padded'], ['lantern']),
+    _pony('Pennywhistle', 'Pegasus', 'Musician', 'brainy', 'Laughter',
+          'shiny', ['lute', 'padded'], ['ribbon']),
+    _pony('Fennel', 'Unicorn', 'Healer', 'brainy', 'Honesty', 'glasses',
+          ['medbag', 'padded'], ['ponybalm', 'apple']),
+]
+
+# ------------------------------------------------------------ the music
+
+MUSIC = {
+    'title': {
+        'tempo': 96, 'bar': 6,
+        'chords': 'D D G A  D Bm G A',
+        'lead': ('triangle', 0.5, 0.1),
+        'melody': """
+            F#4 - - A4 - -    | D5 - - - C#5 B4   |
+            B4 - - G4 - -     | A4 - - - - -      |
+            F#4 - - A4 - -    | B4 - - D5 - B4    |
+            A4 - - G4 - E4    | D4 - - - . .""",
+        'voices': [('triangle', 0.5, 0.18, 'R2 - - F2 - -'),
+                   ('square', 0.125, 0.02, '. T3 F3 . T3 F3')],
+        'drums': '. . . . . .',
+    },
+    'town': {
+        'tempo': 132, 'bar': 8,
+        'chords': 'C F G C  Am F G C',
+        'lead': ('square', 0.25, 0.05),
+        'melody': """
+            E4 - G4 - C5 - G4 -   | A4 - F4 - A4 - C5 -   |
+            B4 - G4 - D5 - B4 -   | C5 - - - G4 - - -     |
+            A4 - C5 - E5 - C5 -   | F4 - A4 - C5 - A4 -   |
+            G4 - B4 - D5 - F5 -   | E5 - C5 - - - . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 - F2 - R2 - F2 -'),
+                   ('square', 0.125, 0.02, '. T3 . F3 . T3 . F3')],
+        'drums': 'k . h . s . h .',
+    },
+    'wood': {
+        'tempo': 108, 'bar': 6,
+        'chords': 'G G Em Em  C D G G',
+        'lead': ('triangle', 0.5, 0.1),
+        'melody': """
+            D4 - G4 - B4 -    | D5 - - B4 - -     |
+            E4 - G4 - B4 -    | E5 - - D5 - -     |
+            C5 - - E4 - G4    | A4 - - F#4 - D4   |
+            G4 - - B4 - -     | G4 - - - . .""",
+        'voices': [('triangle', 0.5, 0.18, 'R2 - - F2 - -'),
+                   ('square', 0.125, 0.015, '. . T3 . . F3')],
+        'drums': 'k . . h . .',
+    },
+    'mine': {
+        'tempo': 100, 'bar': 8,
+        'chords': 'Am Am Dm Dm  E E Am Am',
+        'lead': ('triangle', 0.5, 0.09),
+        'melody': """
+            A3 - C4 - E4 - C4 -   | A3 - - - E4 - - -     |
+            D4 - F4 - A4 - F4 -   | D4 - - - . . . .      |
+            E4 - G#4 - B4 - G#4 - | E4 - - - D4 - C4 -    |
+            B3 - - - C4 - - -     | A3 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 - - - F2 - - -'),
+                   ('square', 0.125, 0.015, '. . . T3 . . . .')],
+        'drums': 'k . . . h . . .',
+    },
+    'peak': {
+        'tempo': 88, 'bar': 6,
+        'chords': 'Em Em C C  Am Am B B',
+        'lead': ('triangle', 0.5, 0.1),
+        'melody': """
+            B4 - - - E5 -     | D5 - B4 - - -     |
+            C5 - - - G4 -     | E4 - - - - -      |
+            A4 - - - C5 -     | E5 - - D5 C5 -    |
+            B4 - - D#5 - -    | B4 - - - . .""",
+        'voices': [('triangle', 0.5, 0.18, 'R2 - - - - -'),
+                   ('square', 0.125, 0.012, '. . F3 . . T3')],
+        'drums': '. . . . . .',
+    },
+    'combat': {
+        'tempo': 168, 'bar': 8,
+        'chords': 'F F C C  Dm Dm G C',
+        'lead': ('square', 0.25, 0.05),
+        'melody': """
+            A4 - C5 - A4 - F4 -   | A4 - - - C5 - - -     |
+            G4 - E4 - G4 - C5 -   | E5 - - - D5 - C5 -    |
+            D5 - F4 - A4 - D5 -   | C5 - A4 - F4 - - -    |
+            G4 - B4 - D5 - B4 -   | C5 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 - F2 - R2 - F2 -'),
+                   ('square', 0.125, 0.02, 'T3 . F3 . T3 . F3 .')],
+        'drums': 'k . h . s . h .',
+    },
+    'victory': {
+        'tempo': 120, 'bar': 8,
+        'chords': 'C F C G  C F G C',
+        'lead': ('triangle', 0.5, 0.12),
+        'melody': """
+            C5 - - - E5 - G5 -    | A5 - - - G5 - F5 -    |
+            E5 - - - C5 - E5 -    | D5 - - - - - - -      |
+            C5 - - - E5 - G5 -    | A5 - - - C6 - A5 -    |
+            G5 - - - D5 - B4 -    | C5 - - - - - . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 - - - F2 - - -'),
+                   ('square', 0.125, 0.02, '. T3 . F3 . T3 . F3')],
+        'drums': 'k . . . s . . .',
+    },
+}
+
+# -------------------------------------------------------- Thistledown
+
+TOWN = dict(
+    name='Thistledown',
+    outdoor=True,
+    music='town',
+    theme=dict(floor='sb_grass', wall='cottage_a', fog='#d8e8f0',
+               light=8.0, sky_top='#7ab0e8', sky_horizon='#f8e0d0'),
+    map=[
+        "%%%%%%%%P%%%%%%%%%",
+        "%#H##.#S.#.#K##L#%",
+        "%................%",
+        "%.#C.t..#B#..t...%",
+        "%.##...f...n.f...G",
+        "W..............t.%",
+        "%.t..##.....##..g%",
+        "%....#..f.f..#...%",
+        "%t.............t.%",
+        "%%%%%%%%%%%%%%%%%%",
+    ],
+    legend={
+        '%': dict(solid=True, wall='hedge'),
+        '#': dict(solid=True, wall=['cottage_a', 'cottage_b']),
+        'H': dict(solid=True, wall='sb_hall', shop='guild',
+                  name='The Town Hall', art='mayor_face',
+                  backdrop='cottage_a',
+                  greeting='Mayor Clover Hayes straightens her sash and '
+                           'beams at you. "Our brave volunteers! The DAWN '
+                           'CHIME in the Whisperwood, the RAIN CHIME under '
+                           'Pebble Hill, the BLOOM CHIME up on Frostpeak. '
+                           'Come and tell me how you get on."'),
+        'S': dict(solid=True, wall='sb_shop', shop='shop',
+                  name="Barley's General Store", art='barley_face',
+                  backdrop='cottage_b',
+                  stock=['apple', 'honeycake', 'picnic', 'ponybalm',
+                         'lantern', 'ribbon', 'button', 'spectacles',
+                         'woolhat', 'helmet', 'padded', 'quilted', 'lute',
+                         'whisk', 'jesterbells', 'sewingkit', 'fieldguide',
+                         'almanac', 'runebook', 'medbag', 'birdwhistle',
+                         'pitons', 'horseshoes', 'wand'],
+                  greeting='Barley leans on the counter, chewing a stalk '
+                           'of hay. "Snacks, lanterns, ribbons, barding, '
+                           'anything a pony needs for a long walk. And '
+                           'tools of every trade."'),
+        'C': dict(solid=True, wall='sb_clinic', shop='temple',
+                  name="Dr Hazel's Clinic", art='hazel_face',
+                  backdrop='cottage_a',
+                  greeting='Dr Hazel peers over her half-moon glasses. '
+                           '"Scrapes? Bruises? Fainting fits? Sit down and '
+                           'say ahh."'),
+        'K': dict(solid=True, wall='sb_kettle', shop='inn',
+                  name='The Cosy Kettle', art='kettle_face',
+                  backdrop='cottage_b', price=2,
+                  greeting='Mrs Butterscotch bustles out from the '
+                           'kitchen. "Two coins a head for a feather bed '
+                           'and all the soup you can eat, dears."',
+                  news=['"The squirrels in the Whisperwood are cheeky, '
+                        'but they never mean any harm. Bribe them with '
+                        'an apple."',
+                        '"There\'s a troll under the bridge in the '
+                        'Whisperwood. He just wants somepony to talk to, '
+                        'if you ask me."',
+                        '"The miners left Pebble Hill when the moles '
+                        'moved in. Take a lantern: it\'s black as a hat '
+                        'in there."',
+                        '"Old Nimbus Gale lives in a hut halfway up '
+                        'Frostpeak, watching the weather. He\'ll give you '
+                        'cocoa."',
+                        '"Granny Fern\'s little Pip has wandered off '
+                        'again. West, toward Bramblehollow, I expect."',
+                        '"The magpies have been very cheeky since their '
+                        'Queen moved into the big oak."']),
+        'L': dict(solid=True, wall='sb_library', shop='sage',
+                  name='The Library', art='quill_face',
+                  backdrop='cottage_a', price=0,
+                  greeting='Librarian Quill blows the dust off an enormous '
+                           'book. "Questions are free, young ponies. '
+                           'Answers too, if I can find them."',
+                  lore='"The Songbell was cast by the first ponies of the '
+                       'Vale, to sing to the sun and the clouds and the '
+                       'seeds. They say its song carries all the way to '
+                       'the top of Frostpeak. I have often wondered who '
+                       'might be listening up there."'),
+        'B': dict(solid=True, wall='sb_tower', hook='songbell',
+                  name='The Songbell'),
+        'n': dict(sprite='pony_tolly', block=True, talk=dict(
+            id='tolly', name='Tolly Bellwether', art='tolly_face',
+            greeting='Old Tolly, the bell-ringer, sits on the tower steps '
+                     'with his rope in his lap. "Three CHIMES gone, and '
+                     'me with nothing to ring. Ask me anything."',
+            topics={
+                'name': '"Tolly Bellwether. Ringer of the SONGBELL, man '
+                        'and colt, sixty years."',
+                'job': '"I ring the bell! Dawn, rain, and BLOOM in the '
+                       'spring. Or I did."',
+                'songbell': '"Put the three CHIMES back in her and she\'ll '
+                            'ring like never before. Bring them to the '
+                            'tower door."',
+                'chimes': '"The DAWN chime, gold. The RAIN chime, silver. '
+                          'The BLOOM chime, rose. And whoever took them '
+                          'left FOOTPRINTS."',
+                'dawn': '"Gold, and warm. Something in the WHISPERWOOD '
+                        'will have snapped it up. Something that likes '
+                        'shiny things."',
+                'rain': '"Silver. If it fell on PEBBLE HILL it went down '
+                        'a hole, mark my words. Those hills are all '
+                        'holes."',
+                'bloom': '"The rose one. I expect the thief kept that '
+                         'one. It\'s the prettiest."',
+                'footprints': '"Clawed, and cold. Frost in every one. Led '
+                              'off north, to FROSTPEAK."',
+                'frostpeak': '"North gate, and up. Steep, and icy at the '
+                             'top. Ask NIMBUS on the way."',
+                'nimbus': '"Nimbus Gale. Weather-watcher. Lives up the '
+                          'mountain, mad as a March hare but kind with '
+                          'it."',
+                'thief': '"Something that flies, and something that\'s '
+                         'cold. More than that I couldn\'t say."',
+            },
+            unknown='"Eh? Speak up, young pony. Sixty years of bells."',
+            bye='"Bring her chimes home!"')),
+        'g': dict(sprite='pony_granny', block=True, talk=dict(
+            id='fern', name='Granny Fern', art='granny_face',
+            greeting='Granny Fern is wringing her hooves by the west '
+                     'road. "Oh, my dears! Have you seen my little PIP?"',
+            topics={
+                'name': '"Fern. Everypony calls me Granny."',
+                'job': '"I knit, dear. And I look after PIP, or try to."',
+                'pip': {'needs': 'pip',
+                        'text': '"PIP! Oh, you found her! Off after '
+                                'blackberries again, the little scamp." '
+                                'Granny Fern hugs you all, one after '
+                                'another. "Here: take my MUSIC box. It plays '
+                                'the old lullaby. It always calms a '
+                                'frightened heart, Pip\'s or anypony\'s."',
+                        'gives': 'musicbox', 'flag': 'pip_home',
+                        'refuse': '"My grandfoal, Pip. She went off '
+                                  'BERRYING this morning, west into '
+                                  'BRAMBLEHOLLOW, and she isn\'t back. '
+                                  'Oh, please find her!"'},
+                'berrying': '"Blackberries. She loves them more than '
+                            'anything. The biggest grow in BRAMBLEHOLLOW, '
+                            'through the west gate."',
+                'bramblehollow': '"Through the west gate. All brambles '
+                                 'and hedgehogs, and something BIG that '
+                                 'guards the best bushes."',
+                'big': '"The Thornhog. It\'s only a hedgehog, really, a '
+                       'very big one. It doesn\'t like to share."',
+                'music': '"It plays the lullaby my mother sang me. '
+                             'Wind it when somepony is frightened, or '
+                             'sad."',
+                'lullaby': '"Hush now, the bell will ring... I can\'t sing '
+                           'it like I used to. The box sings it better."',
+            },
+            unknown='"Oh, I wouldn\'t know about that, dear."',
+            bye='"Mind how you go!"')),
+        'P': dict(solid=True, wall='sb_gate', goto=['peak', 2, 12, 0],
+                  ask='The north gate, and the road up toward Frostpeak. '
+                      'Go up the mountain?'),
+        'G': dict(solid=True, wall='sb_gate', goto=['wood', 1, 7, 1],
+                  ask='The east gate, and the path into the Whisperwood. '
+                      'Go into the wood?'),
+        'W': dict(solid=True, wall='sb_gate', goto=['hollow', 14, 6, 3],
+                  ask='The west gate, and a lane toward Bramblehollow. Go '
+                      'that way?'),
+        'f': dict(sprite='flowerbed'),
+        't': dict(sprite='appletree'),
+    },
+)
+
+# ------------------------------------------------------- the Whisperwood
+
+WOOD = dict(
+    name='The Whisperwood',
+    outdoor=True,
+    music='wood',
+    tags=['flowers'],
+    theme=dict(floor='sb_moss', wall='woodwall', fog='#a8c8a0', light=6.5,
+               sky_top='#4a7a58', sky_horizon='#c8e0b0',
+               falling='#f0c8d8'),
+    rate=0.05,
+    encounters=[
+        (4, [('squirrel', 2, 5)]),
+        (3, [('bees', 3, 6)]),
+        (3, [('magpies', 2, 4)]),
+        (2, [('puffcaps', 2, 5)]),
+        (2, [('badger', 1, 2)]),
+    ],
+    map=[
+        "^^^^^^^^^^^^^^^^^^^^^^^^",
+        "^...t..^^^..m...~..^.M.^",
+        "^.^^^..^....t...~..^...^",
+        "^.^c^..^..^^^^..~..^...^",
+        "^......^..^..^..~..^^=^^",
+        "^......^..^.o^..X......^",
+        "^..t...^.....^..~..t...^",
+        "T......^^^.^^^..~......^",
+        "^......s...^....~..^^^.^",
+        "^.t..^^^^..^.f..~..^Q..^",
+        "^....^..w..^....~..^^.^^",
+        "^.^^.^.....^^^..~......^",
+        "^.^..^^^.^^^....~.t....^",
+        "^...t...........~..k...^",
+        "^^^^^^^^^^^^^^^^^^^^^^^^",
+    ],
+    legend={
+        '^': dict(solid=True, wall=['woodwall', 'woodwall', 'woodwall_b']),
+        '~': dict(solid=True, wall='reeds'),
+        'T': dict(solid=True, wall='sb_gate', goto=['town', 16, 4, 3],
+                  ask='The path back to Thistledown. Go home?'),
+        'M': dict(solid=True, wall='mine_mouth', goto=['mine', 1, 1, 2],
+                  ask='A timbered tunnel mouth in the side of Pebble Hill, '
+                      'with a sign: PEBBLE HILL MINE. CLOSED. Go in?'),
+        'X': dict(sprite='troll', sprite_after='bridge', floor='planks',
+                  fight=[('grumbleroot', 1)], flag='troll', run=False,
+                  fight_msg='A little humpbacked bridge crosses the '
+                            'stream. Something underneath it is '
+                            'snoring.'),
+        '=': dict(solid=True, door='locked', key='', wall='fallen_log',
+                  wall_open='log_open', obstacle=dict(
+                      title='A fallen tree',
+                      text='A huge old beech has come down across the '
+                           'path, roots and all. Beyond it, the trail goes '
+                           'on up to Pebble Hill.',
+                      tags=['heavy'],
+                      done='The way up to Pebble Hill is clear.',
+                      ways=[
+                          dict(how='body', diff=7, help=True,
+                               label='Heave it aside together',
+                               tags=['heavy'],
+                               win='Everypony puts a shoulder to it, and '
+                                   'with a great heave the trunk rolls '
+                                   'aside.',
+                               fail='The trunk rocks, and settles back. '
+                                    'Ooof.', hurt='1d2'),
+                          dict(how='telekinesis', diff=6,
+                               label='Lift it with magic',
+                               win='A horn glows, the trunk rises, wobbles, '
+                                   'and floats gently aside.',
+                               fail='The trunk lifts an inch, and thumps '
+                                    'back down.'),
+                          dict(how='fly', diff=4,
+                               label='Fly over, and find a way round',
+                               win='From above, a pegasus spots a deer '
+                                   'track round the roots, and leads you '
+                                   'all along it.',
+                               fail='Branches everywhere. No way through '
+                                    'from up here.'),
+                          dict(how='mind', diff=5,
+                               label='Look for a way round',
+                               win='Somepony spots a badger run under the '
+                                   'roots, just big enough to wriggle '
+                                   'through.',
+                               fail='Brambles every way you look.'),
+                      ])),
+        'Q': dict(sprite='bigoak', sprite_after='bigoak',
+                  fight=[('glimmerwing', 1), ('magpies', 3)],
+                  flag='glimmerwing', run=False, item='dawnchime',
+                  fight_msg='A great oak towers over the glade, its '
+                            'branches hung with stolen ribbons and '
+                            'glittering with lost spoons and buttons. A '
+                            'hundred magpies fall silent at once.',
+                  after='The magpies settle back into the oak.',
+                  item_msg='The Dawn Chime lies in the moss at the foot of '
+                           'the oak, warm as sunshine.'),
+        'o': dict(sprite='tortoise', block=True, talk=dict(
+            id='mossback', name='Old Mossback', art='tortoise_face',
+            animal=True,
+            noises='An enormous old tortoise looks at you for a long '
+                   'time, and blinks, very slowly. Somepony who can speak '
+                   'with animals might get more out of him.',
+            greeting='An enormous old tortoise, with moss and little '
+                     'ferns growing on his shell, blinks at you very '
+                     'slowly. "Ah... young... ponies..." he says. '
+                     '"How... nice..."',
+            topics={
+                'name': '"Mossback... They call... me... Mossback."',
+                'job': '"I... watch... the WOOD... grow."',
+                'wood': '"The MAGPIES... rule the east... of it... '
+                        'beyond the BRIDGE..."',
+                'magpies': '"Their QUEEN... loves... shiny things... GIFTS '
+                           'would... please her..."',
+                'queen': '"Glimmerwing. She has... something... GOLDEN... '
+                         'that fell... from the sky... three nights '
+                         'ago..."',
+                'golden': '"Yes... it hummed... like morning..."',
+                'gifts': '"Her magpies... like a RIBBON... or a '
+                         'BUTTON... But the Queen... only a GEM..."',
+                'gem': '"Under PEBBLE HILL... the rocklings... grow '
+                       'them..."',
+                'bridge': '"GRUMBLEROOT... lives under it... He is... '
+                          'lonely... Most... are..."',
+                'grumbleroot': '"He likes... honesty... and CAKE..."',
+                'cake': '"Who... doesn\'t?..."',
+                'sky': '"Something... flew over... in the night... COLD... '
+                       'Snow fell... from a clear sky..."',
+                'cold': '"Up the MOUNTAIN... it went... Toward... '
+                        'Frostpeak..."',
+                'mountain': '"I climbed it... once... It took... thirty... '
+                            'years..."',
+            },
+            unknown='"Hmm..." He thinks about it for a very long time, '
+                    'and then shakes his head, slowly.',
+            bye='"Come back... in a... hundred years..."')),
+        'c': dict(sprite='basket', sprite_open='basket_open',
+                  chest=dict(gold='2d6+4', items=['honeycake', 'ribbon'],
+                             look='A picnic basket, forgotten under a '
+                                  'bush. The lid is still shut.')),
+        'k': dict(sprite='stump', sprite_open='stump',
+                  chest=dict(gold='3d6+6', items=['button', 'clover'],
+                             look='A hollow stump where the magpies hide '
+                                  'what they steal. Something glints.')),
+        'm': dict(sprite='mushrooms', once=True, title='A fairy ring',
+                  msg='A ring of white mushrooms in the moss. Inside it '
+                      'the air smells of rain and honey, and for a moment '
+                      'you all feel very lucky.', fountain='heal',
+                  look='A ring of white mushrooms. Step inside?',
+                  drink='You stand in the ring and breathe. Every ache '
+                        'goes away.'),
+        'w': dict(sprite='well', fountain='heal',
+                  look='An old stone wishing well, with moss on its '
+                       'roof. Drink?',
+                  drink='The water is cold and sweet. You all feel much '
+                        'better.'),
+        's': dict(sprite='signpost', once=True, title='A signpost',
+                  msg='A wooden signpost, its arrows pecked about by '
+                      'birds: THISTLEDOWN west. PEBBLE HILL north-east, '
+                      'over the bridge. Somepony has scratched underneath: '
+                      'MIND THE TROLL.'),
+        'f': dict(sprite='flowers'),
+        't': dict(sprite='tree'),
+    },
+)
+
+# ------------------------------------------------------ under Pebble Hill
+
+MINE = dict(
+    name='The Old Mine',
+    depth=1,
+    music='mine',
+    theme=dict(wall='mine_wall', door='mine_door', locked='mine_door',
+               floor='mine_floor', ceil='mine_ceil', ambient=1.4,
+               variants=[('mine_timber', 0.2), ('mine_ore', 0.08)]),
+    rate=0.05,
+    encounters=[
+        (4, [('bats', 3, 6)]),
+        (3, [('moles', 2, 4)]),
+        (3, [('beetles', 2, 4)]),
+        (2, [('glowworms', 3, 6)]),
+        (2, [('rocklings', 1, 3)]),
+    ],
+    map=[
+        "####################",
+        "#<..#......#.......#",
+        "#.#.#.####.#.#####.#",
+        "#.#...#..#...#...#.#",
+        "#.#####..#####.#.#.#",
+        "#....c#..=.....#...#",
+        "####.##.##.#####.###",
+        "#n...#..#..#.......#",
+        "#.####.##.##.#####.#",
+        "#.#..........#...#.#",
+        "#.#.######.###.#.#.#",
+        "#...Sg...#.....#.X.#",
+        "#...#....#####.#.#K#",
+        "####################",
+    ],
+    legend={
+        '<': dict(sprite='minecart', goto=['wood', 21, 2, 2], once=True,
+                  title='Pebble Hill Mine',
+                  ask='Daylight, up the tunnel. Go back out to the wood?',
+                  msg='Old timbered tunnels wind into the hill, with rusty '
+                      'rails along the floor. It is very dark, and very '
+                      'quiet, except for the drip of water and, somewhere '
+                      'far off, digging.\n\nA lantern would help, or a '
+                      'unicorn\'s horn.'),
+        'c': dict(sprite='minecart', sprite_open='minecart',
+                  chest=dict(gold='3d6+10', items=['lantern', 'picnic'],
+                             look='An old mine cart, with a tarpaulin '
+                                  'tied over the top.')),
+        'g': dict(sprite='crystal', sprite_open='crystal',
+                  chest=dict(gold='4d6+10', items=['gem', 'gem'],
+                             look='A secret grotto, every wall furred '
+                                  'with crystals. Two big gems have come '
+                                  'loose in the dust.')),
+        'S': dict(solid=True, secret=True, wall='mine_wall', find=5),
+        '=': dict(solid=True, door='locked', key='', wall='rockfall',
+                  wall_open='rockfall_open', obstacle=dict(
+                      title='A rockfall',
+                      text='The roof has come down here. Rocks and '
+                           'rubble fill the tunnel, and beyond it you '
+                           'can hear the moles digging.',
+                      done='The tunnel is clear.',
+                      ways=[
+                          dict(how='body', diff=7, help=True,
+                               label='Dig through together',
+                               tags=['heavy'],
+                               win='Hooves, shoulders and a lot of '
+                                   'puffing: the last rock rolls away.',
+                               fail='Rocks slide back as fast as you '
+                                    'shift them.', hurt='1d2'),
+                          dict(how='telekinesis', diff=6,
+                               label='Lift the rocks with magic',
+                               win='Rock after rock floats up and stacks '
+                                   'itself neatly against the wall.',
+                               fail='The big one won\'t budge.'),
+                          dict(how='mind', diff=6,
+                               label='Find the keystone',
+                               tags=['heavy'],
+                               win='"That one," somepony says, and gives '
+                                   'it a nudge. The whole pile slides '
+                                   'aside like a curtain.',
+                               fail='You nudge a stone. A little more of '
+                                    'the roof comes down.', hurt='1d2'),
+                      ])),
+        'X': dict(solid=True, door='locked', key='', wall='chasm',
+                  wall_open='chasm_bridge', obstacle=dict(
+                      title='A chasm',
+                      text='The tunnel ends at a crack in the world: a '
+                           'chasm too wide to jump, and too deep to see '
+                           'the bottom. The rails go on, on the far side, '
+                           'and an old rail bridge lies broken in two.',
+                      tags=['high', 'climb'],
+                      done='There is a way across now.',
+                      ways=[
+                          dict(how='fly', diff=4,
+                               label='Fly a rope across',
+                               win='A pegasus flaps over with a rope in '
+                                   'her teeth, and ties it fast. One by '
+                                   'one, you all swing across.',
+                               fail='The draught from below tumbles the '
+                                    'pegasus back.'),
+                          dict(how='telekinesis', diff=7,
+                               label='Lift the broken bridge back up',
+                               win='With a great creak, the broken half '
+                                   'of the bridge rises and settles back '
+                                   'into place.',
+                               fail='It is too heavy, and too far.'),
+                          dict(how='body', diff=8,
+                               label='Climb down and up the other side',
+                               tags=['climb', 'high'],
+                               win='Down into the dark, hoof by hoof, and '
+                                   'up the other side, and then a rope '
+                                   'for the rest.',
+                               fail='The rock is wet and slippery.',
+                               hurt='1d3'),
+                      ])),
+        'K': dict(sprite='moleking', sprite_after='throne',
+                  fight=[('moleking', 1), ('moles', 4)],
+                  flag='moleking', run=False, item='rainchime',
+                  fight_msg='Past the chasm the tunnel is smooth and '
+                            'carefully dug, and lit by jars of '
+                            'glow-worms. Moles in hard hats line the '
+                            'walls, standing to attention.',
+                  after='The hall is quiet again.',
+                  item_msg='The Rain Chime sits on its velvet cushion, '
+                           'beaded with dew. You take it gently.'),
+        'n': dict(sprite='pony_flint', block=True, talk=dict(
+            id='flint', name='Flint, a prospector', art='flint_face',
+            greeting='An old earth pony with a pickaxe and a lamp on his '
+                     'hat is sitting in an alcove, eating a sandwich. '
+                     '"Visitors! Haven\'t had visitors since the MOLES '
+                     'moved in."',
+            topics={
+                'name': '"Flint. Prospector. Forty years in this hill."',
+                'job': '"Digging for GEMS. Not finding many, lately."',
+                'moles': '"Their KING moved in last spring and claimed '
+                         'the whole hill. Polite enough, if you\'re '
+                         'polite back."',
+                'king': '"Fat, proud, and hates the RAIN. Floods his '
+                        'tunnels. Lives past the CHASM, east."',
+                'rain': '"Something silver came down through the roof of '
+                        'his hall three nights back. Moles talked of '
+                        'nothing else."',
+                'chasm': '"Old rail bridge broke. You\'d need wings, or '
+                         'magic, or a lot of nerve."',
+                'gems': '"The best ones are in a GROTTO nopony can find. '
+                        'Somewhere in the west tunnels. I\'ve looked '
+                        'and looked."',
+                'grotto': '"There\'s a wall down south-west that sounds '
+                          'hollow, if you tap it. SEARCH there, if your '
+                          'eyes are better than mine."',
+                'sandwich': {'text': 'Flint breaks his sandwich into six '
+                                     'and shares it round. Cheese and '
+                                     'pickle. Everypony feels much '
+                                     'better.', 'heal': True},
+            },
+            unknown='"Couldn\'t tell you. I just dig."',
+            bye='"Mind the rockfall!"')),
+    },
+)
+
+# ------------------------------------------------------------- Frostpeak
+
+PEAK = dict(
+    name='The Frostpeak Path',
+    outdoor=True,
+    music='peak',
+    tags=['high'],
+    theme=dict(floor='snow', wall='cliff', fog='#e8f0f8', light=6.0,
+               sky_top='#8aa8c8', sky_horizon='#f0f4f8',
+               falling='#ffffff'),
+    rate=0.05,
+    encounters=[
+        (4, [('snowhares', 2, 4)]),
+        (3, [('goats', 1, 3)]),
+        (3, [('frostsprites', 2, 4)]),
+        (2, [('snowbear', 1, 1)]),
+    ],
+    map=[
+        "^^^^^^^^^^^^^^^^^^^^",
+        "^^^^^^^^^^^^^^C^^^^^",
+        "^.......^^^..p...t.^",
+        "^.t.....I......^^..^",
+        "^.....^^^^^^^^.^^..^",
+        "^^^.^^^....t.^.....^",
+        "^...^...h......^^.^^",
+        "^.D.^.^^^^^^^^.^..t^",
+        "^...^.^.....t^....^^",
+        "^.^^^.^.^^^^.^^^^.^^",
+        "^.t...^.^..c.......^",
+        "^.^^^^^.^.^^^^^^^^^^",
+        "^.......^..........^",
+        "^^V^^^^^^^^^^^^^^^^^",
+    ],
+    legend={
+        '^': dict(solid=True, wall=['cliff', 'cliff', 'cliff_snow']),
+        'V': dict(solid=True, wall='sb_gate', goto=['town', 8, 1, 2],
+                  ask='The road back down to Thistledown. Go home?'),
+        'C': dict(solid=True, wall='cave_mouth', goto=['cave', 7, 10, 0],
+                  ask='A cave mouth of blue ice, breathing cold. Big '
+                      'clawed footprints lead inside. Go in?'),
+        'D': dict(solid=True, door='locked', key='', wall='snowdrift',
+                  wall_open='snow_open', obstacle=dict(
+                      title='A snowdrift',
+                      text='The wind has piled snow higher than a pony '
+                           'across the path.',
+                      done='The path is clear of snow.',
+                      ways=[
+                          dict(how='clouds', diff=3,
+                               label='Wrangle the snow away',
+                               win='A pegasus whirls her wings, and the '
+                                   'drift lifts into a little cloud and '
+                                   'blows away.',
+                               fail='The snow just swirls round and '
+                                    'settles again.'),
+                          dict(how='body', diff=6, help=True,
+                               label='Dig through together',
+                               win='Hooves fly, snow flies, and in no time '
+                                   'there is a tunnel through.',
+                               fail='It\'s cold, and wet, and there is a '
+                                    'LOT of it.', hurt='1d2'),
+                          dict(how='telekinesis', diff=5,
+                               label='Push it aside with magic',
+                               win='The drift slides aside like a big '
+                                   'white blanket.',
+                               fail='The snow squashes, but stays put.'),
+                      ])),
+        'I': dict(solid=True, door='locked', key='', wall='icewall',
+                  wall_open='icewall_open', obstacle=dict(
+                      title='An icy cliff',
+                      text='The path runs up a cliff glazed with ice. '
+                           'Above, you can see it going on toward the '
+                           'peak.',
+                      tags=['high', 'climb'],
+                      done='There is a rope up the cliff now.',
+                      ways=[
+                          dict(how='fly', diff=4,
+                               label='Fly a rope to the top',
+                               win='A pegasus flies up and ties a rope '
+                                   'round a rock. Up you all go.',
+                               fail='The wind at the top bats the pegasus '
+                                    'back down.'),
+                          dict(how='body', diff=7,
+                               label='Climb it',
+                               tags=['climb', 'high'],
+                               win='Hoof-hold by hoof-hold, up the ice, '
+                                   'and a rope down for the others.',
+                               fail='Whoops! Back down on your tail.',
+                               hurt='1d3'),
+                          dict(how='mind', diff=6,
+                               label='Look for an easier way up',
+                               win='Round the side, the ice has cracked '
+                                   'into rough steps. Up you go.',
+                               fail='Ice, ice, everywhere ice.'),
+                          dict(how='teleport', diff=5,
+                               label='Teleport to the top',
+                               win='Pop! Pop! Pop! The party arrives at '
+                                   'the top in ones and twos.',
+                               fail='Pop! Somepony lands in a snowbank, '
+                                    'at the bottom.'),
+                      ])),
+        'h': dict(sprite='hut', block=True, talk=dict(
+            id='nimbus', name='Nimbus Gale', art='nimbus_face',
+            greeting='A wiry old pegasus with a weathervane on his hat '
+                     'pops out of a hut stuck to the mountainside. '
+                     '"Visitors! In this WEATHER! Come in, come in, have '
+                     'some COCOA."',
+            topics={
+                'name': '"Nimbus Gale. Weather-watcher. Retired '
+                        'cloud-pusher."',
+                'job': '"I watch the WEATHER, and write it down. It has '
+                       'been very odd lately."',
+                'weather': '"Snow from a clear sky! Every night this '
+                           'month. And somepony crying up at the TOP."',
+                'top': '"There\'s a CAVE of ice up there. Something lives '
+                       'in it. Young, by the sound of it."',
+                'cave': '"Up the icy cliff and along. I took him some '
+                        'cocoa once, and he hid. A DRAKE, I think."',
+                'drake': '"A frost drake. Young one, all alone. They say '
+                         'frost drakes LISTEN for music on the wind."',
+                'music': '"Up here, the only music is the SONGBELL, '
+                         'drifting up from the valley every morning. '
+                         'Or it was."',
+                'songbell': '"I heard it every morning for forty years. '
+                            'I expect he did too. Then it stopped."',
+                'listen': '"He wants somepony to sing for him, I '
+                          'shouldn\'t wonder. Don\'t we all."',
+                'cocoa': {'text': 'Nimbus pours hot cocoa into six '
+                                  'chipped mugs. It is the best cocoa in '
+                                  'the world, and everypony is warm to '
+                                  'the tips of their tails.',
+                          'heal': True},
+            },
+            unknown='"Hmm! Can\'t say. Can\'t say."',
+            bye='"Mind the wind at the top!"')),
+        'c': dict(sprite='crate', sprite_open='crate',
+                  chest=dict(gold='4d6+10', items=['quilted', 'picnic'],
+                             look='A supply crate, frozen shut, '
+                                  'stencilled N. GALE, WEATHER SERVICE.')),
+        'p': dict(sprite='cairn', once=True, title='A cairn',
+                  msg='A cairn of stones, with a little carved sign: '
+                      'FROSTPEAK. Below you, far away, Thistledown is a '
+                      'patch of green, and the tower is a tiny grey '
+                      'finger.'),
+        't': dict(sprite='snowpine'),
+    },
+)
+
+# --------------------------------------------------------- Rime's cave
+
+CAVE = dict(
+    name="The Ice Cave",
+    depth=1,
+    music='peak',
+    theme=dict(wall='ice_wall', door='ice_door', locked='ice_door',
+               floor='ice_floor', ceil='ice_ceil', ambient=2.4,
+               variants=[('ice_wall_b', 0.3)]),
+    rate=0.04,
+    encounters=[
+        (3, [('frostsprites', 2, 4)]),
+        (2, [('snowhares', 2, 3)]),
+    ],
+    map=[
+        "################",
+        "#R..c#.........#",
+        "#....=..#..#...#",
+        "######..#..#.i.#",
+        "#.......####...#",
+        "#.##.#.......#.#",
+        "#.#..#.###.#.#.#",
+        "#.#.##...#.#...#",
+        "#...#..#.#.###.#",
+        "#.#...##...#...#",
+        "#...#..<.#...#.#",
+        "################",
+    ],
+    legend={
+        '<': dict(sprite='icicles', goto=['peak', 14, 2, 2], once=True,
+                  title='The Ice Cave',
+                  ask='Daylight, and the wind. Go back out?',
+                  msg='Inside, the cave is all blue ice, lit from inside '
+                      'like a lantern. Frost ferns grow on the walls. '
+                      'Somewhere further in, somepony is humming the '
+                      'Songbell\'s morning tune, badly, all by himself.'),
+        '=': dict(solid=True, door='locked', key='', wall='icedoor',
+                  wall_open='icedoor_open', obstacle=dict(
+                      title='A wall of ice',
+                      text='A curtain of solid ice closes the tunnel. '
+                           'Through it, blurred, you can see a heap of '
+                           'glittering things, and something curled on '
+                           'top of it.',
+                      done='The way through the ice is open.',
+                      ways=[
+                          dict(how='charm', diff=5,
+                               label='Ask nicely to come in',
+                               win='"Hello? We only want to talk." A long '
+                                   'pause. Then, with a creak, the ice '
+                                   'melts into an arch.',
+                               fail='Silence. Then: "Go AWAY."'),
+                          dict(how='body', diff=7, help=True,
+                               label='Break through together',
+                               tags=['heavy'],
+                               win='Crack! The ice shatters into tinkling '
+                                   'pieces.',
+                               fail='The ice is hard as glass.',
+                               hurt='1d2'),
+                          dict(how='flair:music', diff=4,
+                               label='Play the Songbell\'s tune',
+                               win='You play the morning tune, properly. '
+                                   'On the other side, somepony gasps, '
+                                   'and the ice melts away into an arch.',
+                               fail='A wrong note. Somepony on the other '
+                                    'side groans.'),
+                      ])),
+        'R': dict(sprite='drake', sprite_after='hoard',
+                  fight=[('rime', 1)], flag='rime', run=False,
+                  item='bloomchime',
+                  fight_msg='The frost drake raises his head from his '
+                            'hoard as you come in, and his wings come up '
+                            'like sails.',
+                  after='Rime\'s cave is quiet now.',
+                  item_msg='The Bloom Chime is yours. Where it lay, '
+                           'little pink flowers have pushed up through '
+                           'the frost.'),
+        'i': dict(sprite='icicles', once=True, title='Pictures in the ice',
+                  msg='Somepony has scratched pictures into the ice wall '
+                      'with a claw: a bell, again and again, with little '
+                      'musical notes coming out of it. And beside each '
+                      'one, a little drake, listening.'),
+        'c': dict(sprite='hoard', sprite_open='hoard',
+                  chest=dict(gold='5d6+20', items=['gem', 'honeycake'],
+                             look='A little heap of shiny things: spoons, '
+                                  'bells, bottle tops, a gem.')),
+    },
+)
+
+# --------------------------------------------------------- Bramblehollow
+
+HOLLOW = dict(
+    name='Bramblehollow',
+    outdoor=True,
+    music='wood',
+    tags=['flowers'],
+    theme=dict(floor='sb_moss', wall='brambles', fog='#b8c8a0', light=6.5,
+               sky_top='#5a8a60', sky_horizon='#e0e8c0'),
+    rate=0.04,
+    encounters=[
+        (4, [('hedgehogs', 2, 4)]),
+        (2, [('squirrel', 2, 4)]),
+        (2, [('bees', 2, 4)]),
+    ],
+    map=[
+        "%%%%%%%%%%%%%%%%",
+        "%P.%.....%..b..%",
+        "%..%.%%%.%.%%%.%",
+        "%..H.%.....%...%",
+        "%%%%.%.%%%%%.%%%",
+        "%b...%...b.....%",
+        "%.%%%%%%%.%%%..E",
+        "%.....b.......t%",
+        "%%%%%%%%%%%%%%%%",
+    ],
+    legend={
+        '%': dict(solid=True, wall=['brambles', 'brambles', 'woodwall']),
+        'E': dict(solid=True, wall='sb_gate', goto=['town', 1, 5, 1],
+                  ask='The lane back to Thistledown. Go home?'),
+        'H': dict(sprite='thornhog', sprite_after='berries',
+                  fight=[('thornhog', 1)], flag='pip', run=False,
+                  fight_msg='The brambles open into a clearing heavy with '
+                            'the biggest blackberries you have ever seen. '
+                            'In the middle of it, something huge and '
+                            'prickly is having its lunch.',
+                  after='Behind where the Thornhog lay, curled in a hollow '
+                        'log with purple juice all over her face, is a '
+                        'very small filly. "I\'m PIP," she sniffs. "I '
+                        'only wanted ONE blackberry." She trots home ahead '
+                        'of you, telling you all about it.'),
+        'P': dict(sprite='berries', once=True, title='Pip\'s basket',
+                  msg='A little basket, tipped over, half full of '
+                      'blackberries. Pip will want that back.',
+                  item='picnic'),
+        'b': dict(sprite='berrybush'),
+        't': dict(sprite='tree'),
+    },
+)
+
+LEVELS = {'town': TOWN, 'wood': WOOD, 'mine': MINE, 'peak': PEAK,
+          'cave': CAVE, 'hollow': HOLLOW}
+
+HINTS = [
+    ('glimmerwing', '"The magpies of the Whisperwood have a Queen, '
+                    'Glimmerwing, who takes everything shiny that falls '
+                    'out of the sky. Magpies love gifts: a ribbon, a '
+                    'button, best of all a gem. And they are proud: '
+                    'flattery will get you a long way."'),
+    ('moleking', '"Pebble Hill is mole country now. The old miners\' '
+                 'tunnels run to the King\'s hall in the east. Take '
+                 'lanterns, or a unicorn. Moles are loyal folk, and they '
+                 'respect loyalty; and a picnic never hurts."'),
+    ('rime', '"The footprints went up Frostpeak. Our old books speak of '
+             'frost drakes in the high ice: shy creatures, who love music '
+             'more than anything. Be kind. Whoever took our chimes, I do '
+             'not think they meant harm."'),
+    ('pip_home', '"Granny Fern\'s little Pip is lost in Bramblehollow, '
+                 'through the west gate. A kind deed is never wasted, '
+                 'and Granny Fern\'s music box has calmed many a '
+                 'frightened heart."'),
+    (None, '"Bring the chimes to the Songbell\'s tower, and Tolly will '
+           'ring them."'),
+]
+
+# --------------------------------------------------------------- the end
+
+
+def songbell_hook(g, sq, nxt):
+    """Bringing all three chimes to the tower ends the game."""
+    if g.st.won:
+        g.tell('The Songbell rings out over the Vale, clear and sweet.',
+               nxt)
+        return
+    chimes = [('dawnchime', 'the DAWN CHIME from the Whisperwood'),
+              ('rainchime', 'the RAIN CHIME from under Pebble Hill'),
+              ('bloomchime', 'the BLOOM CHIME from Frostpeak')]
+    need = [text for iid, text in chimes if not g.has_item(iid)]
+    if need:
+        have = 3 - len(need)
+        g.tell('Old Tolly looks up hopefully as you come to the tower '
+               'door. %s\n\nStill missing: %s.'
+               % (['"Nothing yet? Never mind, never mind."',
+                   '"One chime! Oh, well done!"',
+                   '"Two! Just one more!"'][have],
+                  '; '.join(need)), nxt, title='The Songbell')
+        return
+    for iid, _ in chimes:
+        g.take_item(iid)
+    friend = g.flag('peace:rime')
+    pages = [
+        dict(art='tolly_face', title='The Songbell',
+             text="Old Tolly climbs the tower with the three chimes in "
+                  "his saddlebag, and hangs them one by one: gold, "
+                  "silver, rose. The whole village gathers in the square "
+                  "and holds its breath.\n\nTolly takes up the rope, and "
+                  "pulls."),
+        dict(art='sb_title', title='The Songbell rings',
+             text="The Songbell rings out over the Vale of Amberlea. The "
+                  "sun, which had been sulking behind the hills, comes up "
+                  "all at once, golden. Clouds come drifting home and rain "
+                  "a gentle rain on the orchards. And all across the "
+                  "valley, a week late, the flowers wake up."),
+    ]
+    if friend:
+        pages.append(dict(
+            art='drake', title='A new friend',
+            text="And down from Frostpeak, on frosty wings, comes Rime. "
+                 "He lands in the square, very shy, and everypony goes "
+                 "quiet; then Granny Fern winds her music box, and Mayor "
+                 "Clover Hayes makes a speech, and somepony brings cake."
+                 "\n\nRime lives in Thistledown now, in a cool little "
+                 "house of his own beside the tower. Every winter he makes "
+                 "the snow for the foals to play in. And every morning, "
+                 "when the Songbell rings, he is there to hear it."))
+    else:
+        pages.append(dict(
+            art='drake', title='Far away',
+            text="Far up on Frostpeak, in a cave of blue ice, a young "
+                 "frost drake hears the bell ring, and puts his head on "
+                 "his claws.\n\nYou think of him sometimes. Perhaps one "
+                 "day somepony will climb up there with a cake and a song, "
+                 "and ask him down."))
+    if g.flag('pip_home'):
+        pages.append(dict(
+            art='granny_face', title='Granny Fern',
+            text="Granny Fern and little Pip sit on the tower steps to "
+                 "listen, Pip with blackberry juice on her nose again. "
+                 "\"That's the best thing I ever heard,\" says Pip. "
+                 "\"Again!\""))
+    pages.append(dict(
+        art='mayor_face', title='The End',
+        text="Mayor Clover Hayes pins a little silver bell on each of you, "
+             "and the village throws a party that goes on until the stars "
+             "come out.\n\nYou may go on exploring the Vale as long as you "
+             "like.\n\nThank you for playing."))
+    g.victory(pages)
+
+
+HOOKS = dict(songbell_rules.HOOKS, songbell=songbell_hook)
+COMBAT = songbell_rules.Encounter
+
+
+if __name__ == '__main__':
+    blobber.run(sys.modules[__name__])

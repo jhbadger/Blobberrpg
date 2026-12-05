@@ -7,9 +7,9 @@ beside it and the party's roster below. It's written in Python and Tk
 with nothing to install. Everything is drawn in code, sound and music
 included, so there are no image or sound files.
 
-There are three games so far: a sword-and-sorcery dungeon crawl, a
-far-future boarding action, and a trek across a post-apocalyptic
-wasteland:
+There are four games so far: a sword-and-sorcery dungeon crawl, a
+far-future boarding action, a trek across a post-apocalyptic wasteland,
+and a gentle quest for six young ponies:
 
 ```bash
 ./ashencrypt
@@ -21,6 +21,10 @@ wasteland:
 
 ```bash
 ./dustwater
+```
+
+```bash
+./songbell
 ```
 
 If Python reports `No module named '_tkinter'`, install your Python's Tk
@@ -149,6 +153,55 @@ The world:
 - **People to talk to**: Sef the nomad in the wastes, Old Grue in
   Carvel, and K-7, the bunker's maintenance robot.
 - An optional **seed bank** in the bunker changes the ending.
+
+## The Songbell
+
+In the Vale of Amberlea the village of Thistledown keeps the Songbell,
+whose three chimes wake the sun, call the rain and bring the spring
+flowers. One frosty night the chimes went missing, and six young ponies
+set out to bring them home: one from the magpie queen of the
+Whisperwood, one from the Rockmole King under Pebble Hill, and one from
+whoever lives in the ice at the top of Frostpeak.
+
+The rules follow the storytelling game *Tails of Equestria* (the rules
+module is `songbell_rules.py`):
+
+- **Ponies are made as the book makes them**: a kind (earth pony,
+  unicorn or pegasus, each with its own talent), a virtue, strong or
+  brainy (Body and Mind dice), Charm d6, a **Destiny Mark** (a special
+  talent at d6, d8 if it's the kind's own), a **quirk**, and a name.
+  Stamina is Body plus Mind. Start with the six ponies of the village,
+  or make your own.
+- **Tests** roll the trait's die and any talent dice that help, keeping
+  the best, against a difficulty from "very easy" to "you gotta be
+  kidding!". A 1 is bad luck, twice the difficulty an amazing success,
+  and a test beyond every die is tried with the Exploding Hoof.
+- **Friendship tokens** (the hearts on the roster): one rolls again, two
+  roll a d20, three pass outright, and friends may chip in theirs. They
+  come with levels, amazing successes, and quirks that really got in the
+  way.
+- **Quirks matter**: afraid of the dark, super-shy, too silly, scared of
+  creepy-crawlies, allergic to flowers and more each change the dice now
+  and then, and earn a token when they do.
+- **Meeting creatures isn't fighting.** Make friends (Charm), outwit
+  them (Mind), slip away (Body) or offer a gift they like; a pony whose
+  virtue the creature values does better. Scuffling is the last resort:
+  nopony is badly hurt (fainted ponies are helped up afterwards), and
+  friends made are worth twice the experience of creatures chased off.
+  Whether you befriend the frost drake or only trick him changes the
+  ending.
+- **Obstacles** (a fallen tree, a rockfall, a chasm, an icy cliff) are
+  tests too, with a way for most kinds of pony: heave together, lift it
+  by magic, fly a rope over, or think of something.
+- **Growing up**, as in the book: the trait a pony used most goes up a
+  step, every talent used goes up, and they practise another or learn a
+  new one.
+
+The world: **Thistledown** (the Town Hall, Barley's store, Dr Hazel's
+clinic, the Cosy Kettle and the Library), **the Whisperwood** with its
+troll bridge and wise old tortoise, **the Old Mine** under Pebble Hill,
+**the Frostpeak Path** and its **Ice Cave**, and the side trip to
+**Bramblehollow**, where Granny Fern's grandfoal is lost.
 
 ### Keys
 

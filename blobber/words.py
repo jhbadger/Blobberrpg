@@ -41,6 +41,12 @@ DEFAULTS = {
     'class':        'Class',
     'class_pick':   'Choose a class',
     'Armour':       'Armour',
+    'slot_weapon':  'Weapon',           # equipment slots on the sheet
+    'slot_armor':   'Armour',
+    'slot_shield':  'Shield',
+    'slot_helm':    'Helm',
+    'slot_gloves':  'Gloves',
+    'slot_ring':    'Ring',
     'armour_class': 'Armour class',
     'new_hero':     'A new adventurer',
     'name_hero':    'What is the name of this new adventurer?',
@@ -58,6 +64,8 @@ DEFAULTS = {
     'no_ammo':      '%s is out of %s!',
     'can_train':    '%s can train for a new level at the Guild.',
     'trainable':    'Can train',        # roster status
+    'roster_ac':    'AC',               # roster headings
+    'roster_hits':  'Hits',
     # conditions, as the roster and character sheet show them
     'ok':           'OK',
     'poisoned':     'Poisoned',

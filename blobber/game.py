@@ -543,6 +543,8 @@ class Game:
             for k in ('powers', 'traits'):
                 if k in spec:
                     setattr(c, k, list(spec[k]))
+            for k, v in spec.get('set', {}).items():
+                setattr(c, k, json.loads(json.dumps(v)))
             if rules.HOOKS['start_hp']:
                 c.maxhp = rules.HOOKS['start_hp'](c, self.rng)
             c.maxhp = c.hp = max(c.maxhp, spec.get('hp', 0))
@@ -604,8 +606,9 @@ class Game:
             if sq.get('door'):
                 locked = sq['door'] == 'locked' and \
                     not self.flag(self.sqkey(X, Y, ':open'))
-                tex = sq.get('wall') or t.get('locked' if locked else 'door',
-                                              'plain')
+                tex = (None if locked else sq.get('wall_open')) or \
+                    sq.get('wall') or t.get('locked' if locked else 'door',
+                                            'plain')
             elif sq.get('riddle'):
                 solved = self.flag(sq['riddle'].get('flag') or
                                    self.sqkey(X, Y, ':open'))
@@ -802,7 +805,8 @@ class Game:
 
     def draw_roster(self, s, sel=None):
         cols = [(RX + 10, '#'), (RX + 24, 'Name'), (RX + 150, w('class')),
-                (RX + 262, 'Lv'), (RX + 296, 'AC'), (RX + 330, 'Hits'),
+                (RX + 262, 'Lv'), (RX + 296, w('roster_ac')),
+                (RX + 330, w('roster_hits')),
                 (RX + 420, w('pts')), (RX + 520, 'Status')]
         for x, t in cols:
             s.text(x, RY + 5, t, ROSTER_HEAD)
@@ -834,9 +838,13 @@ class Game:
                 who = c.cls
             s.text(cols[2][0], y, who, col)
             s.text(cols[3][0] + 10, y, str(c.level), col, align='right')
-            ac = c.ac()
-            s.text(cols[4][0] + 12, y, str(ac) if ac > -10 else 'LO', col,
-                   align='right')
+            if self.hooks.get('roster_ac'):
+                s.text(cols[4][0] + 12, y, self.hooks['roster_ac'](c), col,
+                       align='right')
+            else:
+                ac = c.ac()
+                s.text(cols[4][0] + 12, y, str(ac) if ac > -10 else 'LO',
+                       col, align='right')
             s.text(cols[5][0] + 28, y, '%d/%d' % (hp, c.maxhp), col,
                    align='right')
             # a little bar of hit points
@@ -846,7 +854,9 @@ class Game:
             s.rect(cols[5][0] + 34, y + 3, int(bw * frac), 4,
                    rgb('#40c040') if frac > 0.5 else rgb('#e0b020')
                    if frac > 0.25 else rgb('#e03020'))
-            if c.maxsp:
+            if self.hooks.get('roster_pts'):
+                s.text(cols[6][0], y, self.hooks['roster_pts'](c), col)
+            elif c.maxsp:
                 s.text(cols[6][0] + 28, y, '%d/%d' % (sp, c.maxsp), col,
                        align='right')
                 frac = max(0, min(1, sp / c.maxsp))
@@ -948,7 +958,7 @@ class Game:
             return None
         if EndMode in kinds:
             return 'victory'
-        if CombatMode in kinds:
+        if any(isinstance(m, CombatMode) for m in self.modes):
             return 'combat'
         L = self.level
         return L.spec.get('music') or ('town' if L.outdoor else 'dungeon')
@@ -1222,6 +1232,9 @@ class Game:
 
     def check_wipe(self):
         if not any(c.able for c in self.party):
+            if self.hooks.get('wipe'):
+                self.hooks['wipe'](self)
+                return True
             from .modes import GameOverMode
             self.push(GameOverMode())
             return True
@@ -1431,7 +1444,8 @@ class Game:
                      fled_back=False):
         from .combat import CombatMode
         self.sound.play('fight')
-        m = self.push(CombatMode(self, groups, on_win, can_run, fled_back))
+        mode = getattr(self.d, 'COMBAT', None) or CombatMode
+        m = self.push(mode(self, groups, on_win, can_run, fled_back))
         m.begin(self)
 
     def ev_chest(self, sq, nxt):
@@ -1557,6 +1571,9 @@ class Game:
                    drink, nxt)
 
     def locked_door(self, x, y, sq, d):
+        if self.hooks.get('locked_door') and \
+                self.hooks['locked_door'](self, x, y, sq, d):
+            return
         key = sq.get('key', '')
         if key and self.has_item(key):
             self.set_flag(self.sqkey(x, y, ':open'))
@@ -1626,6 +1643,10 @@ class Game:
 
     def search(self):
         """Look for hidden doors around the party."""
+        if self.hooks.get('search'):
+            self.hooks['search'](self)
+            self.after_step()
+            return
         L = self.level
         best = max((c.lk + (c.level * 2 if rules.skilled(c, 'search') else 0)
                     for c in self.able()), default=0)
@@ -1650,6 +1671,9 @@ class Game:
         return self.level.sq(self.st.x, self.st.y).get('antimagic')
 
     def cast_menu(self):
+        if self.hooks.get('cast_menu'):
+            self.hooks['cast_menu'](self)
+            return
         casters = [(i, c) for i, c in enumerate(self.party)
                    if c.able and c.spells()]
         if not casters:

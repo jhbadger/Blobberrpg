@@ -8,9 +8,8 @@ from .gfx import rgb, mix
 from . import font
 from . import art
 from .words import w
-from .rules import (ITEMS, SPELLS, SLOTS, STAT_NAMES, STATS, xp_for, bonus,
-                    add_bonus,
-                    can_use, PACK)
+from .rules import (ITEMS, SPELLS, SLOTS, SLOT_OF, STAT_NAMES, STATS, xp_for,
+                    bonus, add_bonus, can_use, PACK)
 from .world import DIRS
 
 HELP = """Walk: arrow keys or W A S D (Q and E step sideways).
@@ -156,6 +155,8 @@ class TitleMode(Mode):
                         g.say(getattr(g.d, 'WELCOME', 'Your adventure '
                                       'begins.'))
                         g.say('Press ? for help.', INK_DIM)
+                        if g.hooks.get('begin'):
+                            g.hooks['begin'](g)
                 show(0)
             if g.has_save():
                 g.yesno('Begin again? Your saved game will be replaced.',
@@ -203,7 +204,7 @@ class ExploreMode(Mode):
             if i < len(g.party):
                 g.push(SheetMode(i))
         elif k == '?' or k == 'h' or k == 'f1':
-            g.tell(HELP % w('help_cast'), title='Help', more='')
+            g.tell(getattr(g.d, 'HELP', HELP) % w('help_cast'), title='Help', more='')
         elif k == 'esc':
             game_menu(g)
 
@@ -308,7 +309,7 @@ def game_menu(g):
             g.say('Fights now play %s.' % {0.5: 'fast', 1.0: 'at normal '
                                            'speed', 2.0: 'slowly'}[g.speed])
         elif v == 'help':
-            g.tell(HELP % w('help_cast'), title='Help', more='')
+            g.tell(getattr(g.d, 'HELP', HELP) % w('help_cast'), title='Help', more='')
         elif v == 'title':
             g.save()
             g.replace_all(TitleMode())
@@ -463,6 +464,42 @@ class SheetMode(Mode):
         nxt = xp_for(c.level + 1)
         s.text(x, y, 'Experience %d (next level %d)' % (c.xp, nxt), dim)
         y += font.LINE + 6
+        if g.hooks.get('sheet'):
+            self.draw_custom(g, s, c, g.hooks['sheet'](g, c), x, y, x0, y0)
+        else:
+            self.draw_stock(g, s, c, x, y, x0, y0)
+        self.draw_items(g, s, c, x0, y0, ww, hh)
+
+    def draw_custom(self, g, s, c, sheet, x, y, x0, y0):
+        """A game's own sheet: 'stats' and 'info', [(label, value)] down
+        the left, and 'sections', [(title, [(text, right)])], in the
+        middle column."""
+        gold = rgb('#ffd860')
+        txt = rgb('#e8dcc0')
+        dim = rgb('#9a8e78')
+        for key, gap in (('stats', 0), ('info', 6)):
+            y += gap
+            for a, b in sheet.get(key, []):
+                s.text(x, y, a, txt)
+                s.text(x + 160, y, b, gold, align='right')
+                y += font.LINE
+        sx = x0 + 186
+        y = y0 + 34
+        for title, lines in sheet.get('sections', []):
+            s.text(sx, y, title, gold)
+            y += font.LINE + 2
+            for line in lines:
+                text, right = line if isinstance(line, tuple) else (line, '')
+                s.text(sx, y, text, txt if right is not None else dim)
+                if right:
+                    s.text(sx + 140, y, right, dim, align='right')
+                y += font.LINE
+            y += 4
+
+    def draw_stock(self, g, s, c, x, y, x0, y0):
+        gold = rgb('#ffd860')
+        txt = rgb('#e8dcc0')
+        dim = rgb('#9a8e78')
         for k in STATS:
             v = getattr(c, k)
             s.text(x, y, STAT_NAMES[k], txt)
@@ -510,6 +547,11 @@ class SheetMode(Mode):
             for t in c.traits:
                 s.text(sx, y, TRAITS.get(t, {}).get('name', t), txt)
                 y += font.LINE
+
+    def draw_items(self, g, s, c, x0, y0, ww, hh):
+        gold = rgb('#ffd860')
+        txt = rgb('#e8dcc0')
+        dim = rgb('#9a8e78')
         # equipment and pack
         ex = x0 + 340
         y = y0 + 12
@@ -527,8 +569,7 @@ class SheetMode(Mode):
                 s.rect(ex - 4, y - 1, 270, font.LINE, rgb('#4a3c26'))
             if kind == 'equip':
                 iid = c.equip.get(v)
-                s.text(ex, y, w('Armour') if v == 'armor' else v.capitalize(),
-                       dim)
+                s.text(ex, y, w('slot_' + v), dim)
                 s.text(ex + 56, y, ITEMS[iid]['name'] if iid else '-',
                        txt if iid else dim)
             else:
@@ -591,8 +632,7 @@ class SheetMode(Mode):
                     g.say(err)
             else:
                 it = ITEMS[c.pack[v]]
-                if it['kind'] in ('weapon', 'armor', 'shield', 'helm',
-                                  'gloves', 'ring'):
+                if it['kind'] in SLOT_OF:
                     err = c.equip_item(v)
                     if err:
                         g.say(err)

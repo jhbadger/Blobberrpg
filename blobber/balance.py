@@ -323,6 +323,10 @@ def fixed_fights(gdef, g):
 
 
 def report(gdef, runs=20):
+    if getattr(gdef, 'COMBAT', None):
+        print('%s has fights of its own (COMBAT), which the balance check '
+              'cannot play.' % gdef.TITLE)
+        return
     print('Balance check for %s: %d campaigns\n' % (gdef.TITLE, runs))
     reached = {}
     ledgers = []

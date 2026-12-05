@@ -87,7 +87,7 @@ def guild(g, sq, sel=0):
         elif v == 'order':
             reorder(g, back, view, name)
         elif v == 'create':
-            create(g, back, view, name)
+            (g.hooks.get('create') or create)(g, back, view, name)
     g.ask(name, opts, pick, text, on_cancel=lambda: None, view=view,
           place=name)
 
@@ -352,6 +352,8 @@ def inn(g, sq):
                     c.sp = c.maxsp
                     if c.status == 'asleep':
                         c.status = 'ok'
+            if g.hooks.get('rested'):
+                g.hooks['rested'](g)
             g.save()
             g.sound.play('heal')
             g.say(w('rested'))
