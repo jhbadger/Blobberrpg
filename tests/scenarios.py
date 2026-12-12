@@ -432,11 +432,34 @@ def people_dolls(t, gd):
                     rows(race, cls, traits=[k])
                 t.assertNotIn(px, seen, '%s on %s' % (k, race))
                 seen.append(px)
+    # nothing on the sheet is written over anything else, however much or
+    # little is in the pack
+    from blobber import font
+    from blobber.gfx import Surface
     g = util.new_game(gd)
     g.push(SheetMode(0))
+    longest = sorted(ITEMS, key=lambda i: -len(ITEMS[i]['name']))
+    plain = Surface.text
     for c in g.party:
-        c.pack = [i for i in ITEMS][:rules.PACK]
-        g.frame()
+        for n in (0, 1, rules.PACK):
+            c.pack = longest[:n]
+            drawn = []
+
+            def text(s, x, y, words, colour, shadow=None, scale=1,
+                     align='left'):
+                wide = plain(s, x, y, words, colour, shadow, scale, align)
+                if words and align == 'left' and x > 340 and y < 250:
+                    drawn.append((x, y, x + wide, y + font.HEIGHT, words))
+                return wide
+            Surface.text = text
+            try:
+                g.frame()
+            finally:
+                Surface.text = plain
+            for i, a in enumerate(drawn):
+                for b in drawn[:i]:
+                    t.assertFalse(a[0] < b[2] and b[0] < a[2] and
+                                  a[1] < b[3] and b[1] < a[3], (a, b))
         g.key('right')
 
 

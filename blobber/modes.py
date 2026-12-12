@@ -645,6 +645,8 @@ class SheetMode(Mode):
         if not c.pack:
             y += 6
             s.text(ex, y, 'Pack (empty)', gold)
+            y += font.LINE
+        below = y + 5
         # what the selected thing is
         kind, v = ents[self.sel]
         iid = c.equip.get(v) if kind == 'equip' else c.pack[v]
@@ -655,7 +657,7 @@ class SheetMode(Mode):
             if not can_use(c.cls, it) and it['kind'] in SLOT_OF:
                 desc += '  (%s cannot use this)' % c.cls
             if figure and tall > 192:       # it's in the way: wrap them
-                y = self.rows[-1][1] + font.LINE + 5
+                y = below
                 room = (y0 + hh - 22 - y) // font.LINE
                 for line in font.wrap(desc, bar - 4)[:room]:
                     s.text(ex, y, line, dim)
