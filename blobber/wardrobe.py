@@ -212,7 +212,9 @@ class WardrobeMode(Mode):
         draw_doll(g, s, t, DOLL_X, DOLL_Y)
         y = 18
         s.text(ROW_X, y, t.name, GOLD, scale=2)
-        s.text(ROW_X + ROW_W, y + 6, self.title or 'Dressing room', DIM,
+        room = ROW_W - font.width(t.name) * 2 - 8
+        s.text(ROW_X + ROW_W, y + 6,
+               font.fit(self.title or 'Dressing room', room), DIM,
                align='right')
         y += 24
         rows = self.rows_of(g)

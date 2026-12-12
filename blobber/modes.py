@@ -463,11 +463,17 @@ class SheetMode(Mode):
         y = y0 + 12
         s.text(x, y, c.name, gold, scale=2)
         y += 22
-        s.text(x, y, 'Level %d %s %s' % (c.level, c.race, c.cls), txt)
+        who = 'Level %d %s %s' % (c.level, c.race, c.cls)
+        s.text(x, y, who, txt)
         y += font.LINE
-        nxt = xp_for(c.level + 1)
-        s.text(x, y, 'Experience %d (next level %d)' % (c.xp, nxt), dim)
+        exp = 'Experience %d (next level %d)' % (c.xp, xp_for(c.level + 1))
+        s.text(x, y, exp, dim)
         y += font.LINE + 6
+        # the middle column starts beside these lines if they leave it room,
+        # and under them if not (always with a doll, so it doesn't jump about
+        # from one character to the next)
+        wide = max(font.width(who), font.width(exp)) > 166
+        self.mid_y = y if self.dolled or wide else y0 + 34
         if g.hooks.get('sheet'):
             self.draw_custom(g, s, c, g.hooks['sheet'](g, c), x, y, x0, y0)
         else:
@@ -491,7 +497,7 @@ class SheetMode(Mode):
                 s.text(x + 160, y, b, gold, align='right')
                 y += font.LINE
         sx = x0 + 186
-        y = y0 + 34
+        y = self.mid_y
         for title, lines in sheet.get('sections', []):
             s.text(sx, y, title, gold)
             y += font.LINE + 2
@@ -536,7 +542,7 @@ class SheetMode(Mode):
             y += font.LINE
         # spells
         sx = x0 + 186
-        y = y0 + 34
+        y = self.mid_y
         spells = c.spells()
         if spells:
             s.text(sx, y, w('Magic'), gold)

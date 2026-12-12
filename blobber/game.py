@@ -818,7 +818,8 @@ class Game:
         cols = [(RX + 10, '#'), (RX + 24, 'Name'), (RX + 150, w('class')),
                 (RX + 262, 'Lv'), (RX + 296, w('roster_ac')),
                 (RX + 330, w('roster_hits')),
-                (RX + 428, w('pts')), (RX + 520, 'Status')]
+                (RX + (420 if self.hooks.get('roster_pts') else 428),
+                 w('pts')), (RX + 520, 'Status')]
         for x, t in cols:
             s.text(x, RY + 5, t, ROSTER_HEAD)
         if not self.st:
