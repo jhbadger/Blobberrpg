@@ -38,6 +38,7 @@ import blobber                                         # noqa: E402
 from blobber import rules                              # noqa: E402
 from blobber.rules import roll                         # noqa: E402
 import dustwater_art                                   # noqa: E402,F401
+import dustwater_doll                                  # noqa: E402
 
 ID = 'dustwater'
 TITLE = 'Dustwater'
@@ -1459,7 +1460,8 @@ def purifier_hook(g, sq, nxt):
     g.victory(pages)
 
 
-HOOKS = {'purifier': purifier_hook}
+HOOKS = {'purifier': purifier_hook,
+         'figure': dustwater_doll.figure}
 
 
 if __name__ == '__main__':

@@ -394,6 +394,52 @@ def pony_dolls(t, gd):
         g.key('right')
 
 
+def people_dolls(t, gd):
+    """The picture on the sheet shows everyone's race or stock, whatever
+    they have equipped, and (in Dustwater) each of their mutations."""
+    import importlib
+    from blobber import rules
+    from blobber.modes import SheetMode
+    from blobber.rules import Character, ITEMS, SLOT_OF
+    M = importlib.import_module(gd.ID + '_doll')
+
+    def rows(race, cls, traits=(), powers=(), status='ok', **equip):
+        c = Character('Test', race, cls)
+        c.traits, c.powers, c.status = list(traits), list(powers), status
+        c.equip.update(equip)
+        return M.dress(c).rows()
+    cls = list(rules.CLASSES)[0]
+    kinds = [rows(race, cls) for race in rules.RACES]
+    t.assertEqual(len({str(k) for k in kinds}), len(kinds))
+    for race in rules.RACES:
+        seen = [rows(race, cls)]
+        t.assertNotEqual(rows(race, cls, status='dead'), seen[0])
+        for iid, it in ITEMS.items():
+            if it['kind'] in SLOT_OF:
+                px = rows(race, cls, **{SLOT_OF[it['kind']]: iid})
+                t.assertNotIn(px, seen, '%s on %s' % (iid, race))
+                seen.append(px)
+    if rules.TRAITS:
+        powers = [k for k, s in rules.SPELLS.items()
+                  if s['school'] == 'mutation']
+        t.assertEqual(set(M.MUTATIONS), set(rules.TRAITS) | set(powers))
+        for race in rules.RACES:
+            if not race.startswith('Mutant'):
+                continue
+            seen = [rows(race, cls)]
+            for k in list(rules.TRAITS) + powers:
+                px = rows(race, cls, powers=[k]) if k in powers else \
+                    rows(race, cls, traits=[k])
+                t.assertNotIn(px, seen, '%s on %s' % (k, race))
+                seen.append(px)
+    g = util.new_game(gd)
+    g.push(SheetMode(0))
+    for c in g.party:
+        c.pack = [i for i in ITEMS][:rules.PACK]
+        g.frame()
+        g.key('right')
+
+
 # ------------------------------------------------------------ The Grey Hush
 
 def _songbell_save(gd, where, **kw):
@@ -849,14 +895,17 @@ def sun_powers(t, gd):
 
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
-                   ("Nim's cage", ashen_prisoner)],
+                   ("Nim's cage", ashen_prisoner),
+                   ('the party on their sheets', people_dolls)],
     'benediction': [('the ending', bene_ending),
-                    ('the Mercy of Kessa', bene_pilgrims)],
+                    ('the Mercy of Kessa', bene_pilgrims),
+                    ('the squad on their sheets', people_dolls)],
     'dustwater': [('the ending', dust_ending),
                   ('the purifier waits for both', dust_purifier_waits),
                   ('the way into the bunker', dust_bunker_way),
                   ('mutations and radiation', dust_mutation_rules),
-                  ("Grue's medicine", dust_hermit)],
+                  ("Grue's medicine", dust_hermit),
+                  ('the misfits on their sheets', people_dolls)],
     'songbell': [('the ending', song_ending),
                  ('a tricked drake', song_tricked),
                  ('the tower waits for all three', song_tower_waits),

@@ -72,6 +72,9 @@ unmade.
 - **The Old Mine**, through a shaft in the town wall: an optional level
   of kobolds, spiders and slimes, where the ghost of Brokk the dwarf
   wants his rune-hammer back from the Kobold King.
+- **Character sheets** have a picture of each adventurer in whatever they
+  have equipped: slim elves with pointed ears, stout bearded dwarves, and
+  halflings barefoot and half the size (`ashencrypt_doll.py`).
 
 ## Benediction
 
@@ -108,6 +111,9 @@ Heart.
   and Ilse, a pilgrim hiding on the cargo deck.
 - **The Mercy of Kessa**, the pilgrims' ship docked to the wreck: an
   optional level, Ilse's brother, and Captain Varga, hollowed by the Brood.
+- **Character sheets** show each of the squad in their armour, with the
+  marks of where they were born (a hive brand, a forge-world eye, war
+  paint, the void's pallor) and of their calling (`benediction_doll.py`).
 
 It's entirely the engine with the game's own words, rules, art and music.
 The engine itself wasn't forked to make it.
@@ -143,6 +149,10 @@ The rules follow the *Mutant Future* role-playing game:
 - **Radiation**: glowing ground burns everyone who walks on it (half on
   a save). A mutant who fails five saves gains a new mutation. Pure
   humans only burn, and androids don't even notice.
+- **You can see it all** on the character sheets: the picture shows
+  beasts, walking plants and androids for what they are, what everyone
+  has equipped, and every mutation they have, new ones too
+  (`dustwater_doll.py`).
 
 The world:
 
@@ -395,6 +405,7 @@ outside a fight, and the title screen can load them too.
 | `combat.py` | fights |
 | `town.py` | Guild, shop, temple, inn and sage |
 | `doll.py` | paper dolls: bodies, hairdos and layers of clothes, drawn as pixels |
+| `figures.py` | dolls for the character sheets of games without a wardrobe |
 | `wardrobe.py` | the dressing room: choosing, dyeing and buying clothes on a doll |
 | `talk.py` | people to talk to, by keyword |
 | `sound.py` | synthesized sound effects and the music player (afplay, paplay/aplay, Android's MediaPlayer through pyjnius, pygame's mixer, or winsound) |
@@ -487,7 +498,10 @@ of this to follow *Mutant Future*):
   in its own way
 - `HOOKS` can have a `figure(g, s, c, x, y, w, h)`, which draws a picture
   of character `c` in that box on their sheet, beside the equipment and
-  pack (`songbell_doll.py` is an example). It needs no wardrobe.
+  pack (`songbell_doll.py` is an example). It needs no wardrobe. The box
+  is 124 by 192, or as tall as the function's `height` attribute (up to
+  222). For people, `blobber/figures.py` makes the hook from a function
+  that dresses `doll.py`'s figure (`ashencrypt_doll.py` is an example).
 
 ### A wardrobe
 

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import blobber                                         # noqa: E402
 from blobber import rules                              # noqa: E402
 import ashencrypt_art                                  # noqa: E402,F401
+import ashencrypt_doll                                 # noqa: E402
 
 ID = 'ashencrypt'
 TITLE = 'The Ashen Crypt'
@@ -752,7 +753,8 @@ def temple_hook(g, sq):
     return True
 
 
-HOOKS = {'shop:temple': temple_hook}
+HOOKS = {'shop:temple': temple_hook,
+         'figure': ashencrypt_doll.figure}
 
 
 if __name__ == '__main__':

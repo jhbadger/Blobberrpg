@@ -614,7 +614,8 @@ class SheetMode(Mode):
             (lambda t, x: t)
         self.list_right = ex + bar
         if figure:
-            figure(g, s, c, x0 + ww - 134, y0 + 10, 124, 192)
+            tall = getattr(figure, 'height', 192)
+            figure(g, s, c, x0 + ww - 134, y0 + 10, 124, tall)
         s.text(ex, y, 'Equipment', gold)
         y += font.LINE + 2
         ents = self.entries(c)
@@ -653,7 +654,14 @@ class SheetMode(Mode):
             desc = describe(it)
             if not can_use(c.cls, it) and it['kind'] in SLOT_OF:
                 desc += '  (%s cannot use this)' % c.cls
-            s.text(ex - 4, y - 14, desc[:52], dim)
+            if figure and tall > 192:       # it's in the way: wrap them
+                y = self.rows[-1][1] + font.LINE + 5
+                room = (y0 + hh - 22 - y) // font.LINE
+                for line in font.wrap(desc, bar - 4)[:room]:
+                    s.text(ex, y, line, dim)
+                    y += font.LINE
+            else:
+                s.text(ex - 4, y - 14, desc[:52], dim)
         self.btns = draw_buttons(s, [('Use / Wear', 'enter'),
                                      ('Trade', 't'), ('Drop', 'd'),
                                      (font.LEFT + ' Prev', 'left'),

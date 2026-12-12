@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import blobber                                         # noqa: E402
 from blobber import rules                              # noqa: E402
 import benediction_art                                 # noqa: E402,F401
+import benediction_doll                                # noqa: E402
 
 ID = 'benediction'
 TITLE = 'Benediction'
@@ -1132,7 +1133,8 @@ def command_hook(g, sq):
     return True
 
 
-HOOKS = {'shop:guild': command_hook}
+HOOKS = {'shop:guild': command_hook,
+         'figure': benediction_doll.figure}
 
 
 if __name__ == '__main__':
