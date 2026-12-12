@@ -351,6 +351,49 @@ def song_rules(t, gd):
     t.assertEqual(c.tokens, 2)
 
 
+def pony_dolls(t, gd):
+    """The picture on the sheet shows a pony's kind, their mark and
+    everything they can have on."""
+    import songbell_doll as D
+    import songbell_rules as R
+    from blobber.modes import SheetMode
+    from blobber.rules import Character, ITEMS, SLOT_OF
+    t.assertEqual(set(D.MARK_ART), set(R.MARKS))
+    for mark in R.MARKS:
+        px, w, h = D.mark_pixels(mark)          # (and every ink is known)
+        t.assertTrue(w <= 16 and h <= 16, mark)
+    stamps = {tuple(sorted(D.mark_pixels(m)[0].items())) for m in R.MARKS}
+    t.assertEqual(len(stamps), len(R.MARKS))
+
+    def rows(race='Unicorn', mark='Healer', **equip):
+        c = Character('Test', race, mark)
+        c.equip.update(equip)
+        return D.paint(race, mark, ('rose', 'maneteal', 'eyeblue', 'long'),
+                       {k: v for k, v in c.equip.items() if v}).pixels()
+    stamp, w, h = D.mark_pixels('Healer')
+    for race in R.KIND_TALENT:
+        seen = [rows(race)]
+        for iid, it in ITEMS.items():
+            slot = SLOT_OF.get(it['kind'])
+            if not slot:
+                continue
+            px = rows(race, **{slot: iid})
+            t.assertNotIn(px, seen, '%s on %s' % (iid, race))
+            seen.append(px)
+            for (x, y), col in stamp.items():   # nothing hides the mark
+                t.assertEqual(px[(D.MY - h // 2 + y) * D.PW +
+                                 D.MX - w // 2 + x], col, iid)
+    t.assertEqual(len({tuple(rows(r)) for r in R.KIND_TALENT}), 3)
+    # an old saved pony, with no look of its own, always looks the same
+    c = Character('Zinnia', 'Pegasus', 'Flier')
+    t.assertEqual(D.look_of(c), D.look_of(Character.from_dict(c.to_dict())))
+    g = util.new_game(gd)
+    g.push(SheetMode(0))
+    for _ in g.party:
+        g.frame()
+        g.key('right')
+
+
 # ------------------------------------------------------------ The Grey Hush
 
 def _songbell_save(gd, where, **kw):
@@ -820,7 +863,8 @@ SCENARIOS = {
                  ('the fallen tree', song_obstacle),
                  ('the tortoise', song_animals),
                  ("Granny Fern's Pip", song_pip),
-                 ('the pony rules', song_rules)],
+                 ('the pony rules', song_rules),
+                 ('the ponies on their sheets', pony_dolls)],
     'greyhush': [('ponies brought from The Songbell', hush_import),
                  ('Rime only if befriended', hush_no_rime),
                  ('the ending', hush_ending),
@@ -828,7 +872,8 @@ SCENARIOS = {
                  ('the lamp waits for all three', hush_lamp_waits),
                  ('the standing stones', hush_stones),
                  ('the heart of the Hush', hush_mist),
-                 ('the Hush and growing', hush_rules)],
+                 ('the Hush and growing', hush_rules),
+                 ('the ponies on their sheets', pony_dolls)],
     'sunshine': [('the ending', sun_ending),
                  ('old friends and the cure', sun_side),
                  ('in disguise', sun_disguise),

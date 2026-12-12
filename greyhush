@@ -48,7 +48,8 @@ SUBTITLE = 'A mist that steals colour, song and names. Six old friends ' \
            'go to meet it.'
 TITLE_ART = 'gh_title'
 ICON = 'gh_icon'
-FILES = ['songbell_rules.py', 'songbell_vale.py', 'songbell_art.py']
+FILES = ['songbell_rules.py', 'songbell_vale.py', 'songbell_art.py',
+         'songbell_doll.py']
 
 # Ponies may come from a saved game of The Songbell.
 IMPORT = ('songbell', 'The Songbell')
@@ -117,6 +118,9 @@ CHROME = dict(background='gh_moor', bg_shade=0.75, frame='sb_frame',
               bevel=('#e8e0f0', '#3a2a4a'), moss=False,
               ornament='gh_ornament', paper=('#ece4dc', '#9a8a96'),
               roller=('#5a4a7a', '#d0c0e8'))
+
+# Behind the ponies on their sheets: the sky, the moor and the heather.
+DOLL_SCENE = ('#54507c', '#c8b4c0', '#7c7890', '#6a5a78')
 
 WORDS = {
     'continue': 'Go on with the adventure',

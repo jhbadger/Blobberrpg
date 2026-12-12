@@ -438,6 +438,7 @@ class SheetMode(Mode):
         self.i = i
         self.sel = 0
         self.rows = []
+        self.list_right = 640
         self.dolled = False
 
     @property
@@ -604,9 +605,16 @@ class SheetMode(Mode):
         gold = rgb('#ffd860')
         txt = rgb('#e8dcc0')
         dim = rgb('#9a8e78')
-        # equipment and pack
+        # equipment and pack, and the game's picture of them beside it
+        figure = g.hooks.get('figure')
         ex = x0 + 340
         y = y0 + 12
+        name_x, bar = (ex + 45, 152) if figure else (ex + 56, 270)
+        fit = (lambda t, x: font.fit(t, ex + bar - 4 - x)) if figure else \
+            (lambda t, x: t)
+        self.list_right = ex + bar
+        if figure:
+            figure(g, s, c, x0 + ww - 134, y0 + 10, 124, 192)
         s.text(ex, y, 'Equipment', gold)
         y += font.LINE + 2
         ents = self.entries(c)
@@ -618,17 +626,19 @@ class SheetMode(Mode):
                 s.text(ex, y, 'Pack (%d/%d)' % (len(c.pack), PACK), gold)
                 y += font.LINE + 2
             if n == self.sel:
-                s.rect(ex - 4, y - 1, 270, font.LINE, rgb('#4a3c26'))
+                s.rect(ex - 4, y - 1, bar, font.LINE, rgb('#4a3c26'))
             if kind == 'equip':
                 iid = c.equip.get(v)
                 s.text(ex, y, w('slot_' + v), dim)
-                s.text(ex + 56, y, ITEMS[iid]['name'] if iid else '-',
+                s.text(name_x, y,
+                       fit(ITEMS[iid]['name'], name_x) if iid else '-',
                        txt if iid else dim)
             else:
                 iid = c.pack[v]
                 it = ITEMS[iid]
                 ok = can_use(c.cls, it) or it['kind'] not in SLOT_OF
-                s.text(ex, y, it['name'], txt if ok else rgb('#c07060'))
+                s.text(ex, y, fit(it['name'], ex),
+                       txt if ok else rgb('#c07060'))
             self.rows.append((n, y))
             y += font.LINE
         if not c.pack:
@@ -743,7 +753,8 @@ class SheetMode(Mode):
                 self.sel = 0
             return
         for (n, ry) in self.rows:
-            if ry - 1 <= y < ry + font.LINE - 1 and x > 340:
+            if ry - 1 <= y < ry + font.LINE - 1 and \
+                    340 < x < self.list_right:
                 self.sel = n
                 return
 

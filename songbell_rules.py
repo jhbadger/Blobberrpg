@@ -35,6 +35,7 @@ places on top.
 import random
 
 from blobber import rules, font
+import songbell_doll
 from blobber.rules import Character, ITEMS, MONSTERS, roll
 from blobber.game import (Menu, TextInput, INK, INK_DIM, INK_HI, INK_TITLE,
                           TX, TY, TW, TH)
@@ -2097,5 +2098,5 @@ def begin(g):
 
 HOOKS = dict(locked_door=obstacle, search=search, cast_menu=talents_menu,
              rested=rested, wipe=wipe, talk_gate=talk_gate,
-             roster_ac=roster_tokens, roster_pts=roster_quirk, sheet=sheet, create=create,
-             begin=begin)
+             roster_ac=roster_tokens, roster_pts=roster_quirk, sheet=sheet,
+             figure=songbell_doll.figure, create=create, begin=begin)

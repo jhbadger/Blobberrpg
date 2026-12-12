@@ -205,6 +205,10 @@ module is `songbell_rules.py`):
 - **Growing up**, as in the book: the trait a pony used most goes up a
   step, every talent used goes up, and they practise another or learn a
   new one.
+- **See your ponies**: each character sheet has a picture of the pony,
+  with a horn, wings or an earth pony's shaggy fetlocks, whatever barding,
+  hat, trinket and tool they have on, and their Destiny Mark on the flank.
+  The pictures are in `songbell_doll.py`, and The Grey Hush uses them too.
 
 The world: **Thistledown** (the Town Hall, Barley's store, Dr Hazel's
 clinic, the Cosy Kettle and the Library), **the Whisperwood** with its
@@ -481,6 +485,9 @@ of this to follow *Mutant Future*):
 - `HOOKS` can also have a `step`, called after every step the party
   takes, and a `use_item`, which returns true if it dealt with an item
   in its own way
+- `HOOKS` can have a `figure(g, s, c, x, y, w, h)`, which draws a picture
+  of character `c` in that box on their sheet, beside the equipment and
+  pack (`songbell_doll.py` is an example). It needs no wardrobe.
 
 ### A wardrobe
 
