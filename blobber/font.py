@@ -163,6 +163,15 @@ def width(s, scale=1):
     return (sum(glyph(c)[0] + 1 for c in s) - 1) * scale
 
 
+def fit(s, maxw):
+    """s, cut short with '..' if it's wider than maxw pixels."""
+    if width(s) <= maxw:
+        return s
+    while s and width(s + '..') > maxw:
+        s = s[:-1]
+    return s.rstrip() + '..'
+
+
 def wrap(text, maxw, scale=1):
     """Break text into lines no wider than maxw pixels; '\\n' forces a
     break."""

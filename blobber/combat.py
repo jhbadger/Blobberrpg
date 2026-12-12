@@ -543,10 +543,7 @@ class CombatMode(Mode):
 
     def hurt(self, g, i, dmg, beats, text):
         c = g.party[i]
-        c.hp -= dmg
-        if c.hp <= 0:
-            c.hp = 0
-            c.status = 'dead'
+        if c.take(dmg):
             beats.append((text, ('hurt', i, 0, 'dead', c.sp)))
             beats.append(('%s falls!' % c.name, ('sound', 'die')))
             return True

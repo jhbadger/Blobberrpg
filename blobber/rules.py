@@ -83,7 +83,7 @@ GOLD_XP = 0
 #                           'trap'
 #   on_radiation(g, c)      when radiation has got the better of someone
 HOOKS = dict(new_character=None, start_hp=None, level_up=None, sp=None,
-             save=None, on_radiation=None)
+             save=None, on_radiation=None, take=None)
 
 # Passive traits (mutations, implants...) a character can have, by name:
 #   ac, hit, dmg, attacks   bonuses to armour, to hit, to melee damage and
@@ -431,8 +431,24 @@ class Character:
         self.traits = []        # passive traits, from TRAITS
         self.extra = {}         # bonuses won by levelling: hit, dmg ...
         self.radfail = 0        # radiation saves failed
+        self.look = {}          # what a paper doll needs to know: hair...
+        self.dyes = {}          # item id: [main, trim], see wardrobe.py
+        self.outfits = {}       # remembered outfits, by name
 
     # Saving.
+
+    def take(self, dmg):
+        """Lose hit points (a game's 'take' hook may have its own idea of
+        how); True if that's the end of them."""
+        if HOOKS['take']:
+            HOOKS['take'](self, dmg)
+        else:
+            self.hp -= dmg
+        if self.hp <= 0:
+            self.hp = 0
+            self.status = 'dead'
+            return True
+        return False
 
     def to_dict(self):
         return dict(self.__dict__)

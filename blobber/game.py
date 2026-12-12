@@ -79,6 +79,7 @@ class State:
         self.steps = 0
         self.won = False
         self.supplies = {}          # ammunition and the like, by kind
+        self.wardrobe = []          # clothes nobody has on (wardrobe.py)
         self.saved_at = 0
 
     def to_json(self):
@@ -440,6 +441,8 @@ class Game:
         for c in self.party:
             if iid in c.pack or iid in c.equip.values():
                 return c
+        if iid in self.st.wardrobe and self.party:
+            return self.party[0]
         return None
 
     def take_item(self, iid):
@@ -447,10 +450,17 @@ class Game:
             if iid in c.pack:
                 c.pack.remove(iid)
                 return True
+        if iid in self.st.wardrobe:
+            self.st.wardrobe.remove(iid)
+            return True
         return False
 
     def give_party(self, iid):
-        """Put an item in the first pack with room; returns who got it."""
+        """Put an item in the first pack with room, or with the party's
+        clothes if it's something for the wardrobe; returns who got it."""
+        if wardrobe.is_clothes(self, iid):
+            self.st.wardrobe.append(iid)
+            return (self.able() or self.party)[0]
         for c in self.party:
             if c.alive and c.give(iid):
                 return c
@@ -558,6 +568,7 @@ class Game:
             st.party.append(c)
         st.gold = getattr(d, 'GOLD', 100)
         st.supplies = dict(getattr(d, 'SUPPLIES', {}))
+        st.wardrobe = list(getattr(d, 'WARDROBE', {}).get('start', []))
         lid, x, y, f = d.START
         st.level, st.x, st.y, st.facing = lid, x, y, f
         self.st = st
@@ -807,7 +818,7 @@ class Game:
         cols = [(RX + 10, '#'), (RX + 24, 'Name'), (RX + 150, w('class')),
                 (RX + 262, 'Lv'), (RX + 296, w('roster_ac')),
                 (RX + 330, w('roster_hits')),
-                (RX + 420, w('pts')), (RX + 520, 'Status')]
+                (RX + 428, w('pts')), (RX + 520, 'Status')]
         for x, t in cols:
             s.text(x, RY + 5, t, ROSTER_HEAD)
         if not self.st:
@@ -1228,6 +1239,8 @@ class Game:
                         self.sound.play('die')
             if self.check_wipe():
                 return
+        if self.hooks.get('step'):
+            self.hooks['step'](self)
         self.arrive()
 
     def check_wipe(self):
@@ -1338,12 +1351,9 @@ class Game:
                 dmg //= 2
             if dmg <= 0:
                 continue
-            c.hp -= dmg
             self.hurt_flash(i)
-            if c.hp <= 0:
-                c.hp = 0
-                c.status = 'dead'
-                lines.append('%s is killed!' % c.name)
+            if c.take(dmg):
+                lines.append(w('is_killed', c.name))
             else:
                 lines.append('%s takes %d damage.' % (c.name, dmg))
         for l in lines:
@@ -1367,11 +1377,8 @@ class Game:
                 c.radfail += 1
             if dmg <= 0:
                 continue
-            c.hp -= dmg
             self.hurt_flash(i)
-            if c.hp <= 0:
-                c.hp = 0
-                c.status = 'dead'
+            if c.take(dmg):
                 lines.append(w('rad_kills', c.name))
             else:
                 lines.append(w('rad_hurt', c.name, dmg))
@@ -1532,12 +1539,9 @@ class Game:
             for i, c in enumerate(self.party):
                 if c.alive:
                     dmg = roll('2d6', self.rng)
-                    c.hp -= dmg
                     self.hurt_flash(i)
-                    if c.hp <= 0:
-                        c.hp = 0
-                        c.status = 'dead'
-                        self.say('%s is killed!' % c.name, INK_HI)
+                    if c.take(dmg):
+                        self.say(w('is_killed', c.name), INK_HI)
 
     def ev_fountain(self, sq, nxt):
         kind = sq['fountain']
@@ -1811,6 +1815,9 @@ class Game:
         iid = c.pack[pi]
         it = ITEMS[iid]
         use = it.get('use')
+        if self.hooks.get('use_item') and \
+                self.hooks['use_item'](self, ci, pi):
+            return                      # a game's own kind of use
         if not c.able:
             self.say('%s cannot do that now.' % c.name)
             return
@@ -1862,3 +1869,6 @@ class Game:
         self.save()
         self.sound.play('win')
         self.push(EndMode(pages))
+
+
+from . import wardrobe          # noqa: E402  (it needs Mode, above)

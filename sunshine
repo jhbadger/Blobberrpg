@@ -1,0 +1,1896 @@
+#!/usr/bin/env python3
+"""The Sunshine Squad: a sixth game for the Blobber engine, after the rules
+of the Super Babes role-playing game.
+
+Port Valencia, Florida, 1994.  Somebody very strong has wrecked a drugstore
+looking for chemicals it never stocked, and six costumed heroines in a
+leaky beach house get the call.  The trail runs through a pharmaceutical
+laboratory at night, a retirement community whose residents have stopped
+being old, and an alligator park that closed in 1987.  It follows, rather
+loosely, the sample adventure in the rulebook.
+
+Heroines are built from 600 Character Points: statistics, powers and
+skills.  Power Points pay for everything they do and soak up what's done to
+them.  What they wear is chosen on a paper doll (blobber/wardrobe.py), and
+counts: armour stops blows, gadgets give powers, a well-matched costume has
+Style, and ordinary clothes are a disguise.
+
+Run it with ./sunshine (Python 3 with Tk, nothing else).  The game is saved
+to ~/.sunshine.json.  ./sunshine --selftest checks the maps.
+"""
+
+import os
+import sys
+
+# Pydroid starts a script as a Tk app only if the script itself
+# imports tkinter; the engine importing it is not enough.
+try:
+    import tkinter                                     # noqa: F401
+except ImportError:
+    pass
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import blobber                                         # noqa: E402
+from blobber import rules                              # noqa: E402
+from blobber.game import INK_DIM, INK_HI               # noqa: E402
+from blobber.modes import picture_view, scene_with     # noqa: E402
+from blobber.rules import ITEMS, roll                  # noqa: E402
+from blobber.wardrobe import WardrobeMode              # noqa: E402
+from blobber.words import w                            # noqa: E402
+import sunshine_rules as R                             # noqa: E402
+from sunshine_rules import lv                          # noqa: E402
+import sunshine_art as A                               # noqa: E402
+from sunshine_build import BuildMode, create           # noqa: E402
+from sunshine_combat import BabesCombat, use_on        # noqa: E402
+from sunshine_doll import WARDROBE                     # noqa: E402
+
+ID = 'sunshine'
+TITLE = 'The Sunshine Squad'
+SUBTITLE = 'In "Old Age, New Tricks"!'
+TITLE_ART = 'sun_title'
+ICON = 'sun_icon'
+COMBAT = BabesCombat
+
+INTRO = [
+    "PORT VALENCIA, FLORIDA, 1994. Population 211,000, not counting "
+    "pelicans. Oranges, pensioners, pastel stucco, and more trouble with "
+    "mad scientists than any city its size has a right to.\n\nThat is why "
+    "there is a Sunshine Squad.",
+
+    "There are six of you: COLUMBIA, who can lift a bus and would rather "
+    "talk first; MARMALADE, who lands on her feet; FIFTY-FOOT FERN, "
+    "usually five foot ten; KILOWATT, formerly of the power company; "
+    "CALAMINE, who patches everyone up; and MIDNIGHT ROSE, a stage "
+    "magician who found out some of it was real.",
+
+    "You are at home, in the beach house with the leak in the roof, when "
+    "the police radio crackles.\n\n\"...repeat, FARWELL DRUGS, corner of "
+    "Paloma and Third. The front's gone. Witnesses say one woman did it. "
+    "With her HANDS. Somebody get the girls in the tights.\"",
+]
+WELCOME = "The beach house. The front door is south-east of the hall; the " \
+          "costume room is north, and everyone has a dressing room in her " \
+          "sheet (press 1 to 6, then C)."
+
+GOLD = 250
+START = ('hq', 6, 5, 1)
+
+HELP = """Walk: arrow keys or W A S D (Q and E step sideways).
+Enter or Space: deal with what's in front of you, or here.
+C: %s.   1-6: a heroine's sheet; then C for her wardrobe.
+M: map.   F: search.   Esc: the game menu.
+
+Everything in a fight costs Power Points (PP), and blows take PP before \
+Hits To Kill (HTK). PP come back as you walk.
+Haymaker: double damage, if it comes off. Off-balance: easier to hit, \
+and harder. Love Tap: puts out anyone without powers. The Whip: a stern \
+word, and Style helps.
+Do It Twice, if she's quick. A Blunder Point makes sure, but at night you \
+may have to pay for it."""
+
+CHROME = dict(background='halftone', bg_shade=0.95, frame='comicframe',
+              bevel=('#ffffff', '#102848'), moss=False,
+              ornament='sun_ornament', paper=('#f8ecc8', '#e0a860'),
+              roller=('#8a1830', '#f07088'))
+
+WORDS = {
+    'continue': 'The story so far...',
+    'new_game': 'Start at issue #1',
+    'credit': 'After the rules of Super Babes',
+    'money': 'dollars',
+    'found_money': 'The police find %d dollars in the reward fund.',
+    'chest_money': 'Inside is %d dollars.',
+    'magic': 'power', 'Magic': 'Powers', 'points': 'Power Points',
+    'Points': 'Power Points', 'pts': 'PP', 'sp': 'PP',
+    'cast': 'Use a power', 'casts': 'uses', 'cast_short': 'Power',
+    'who_casts': 'Who uses a power?',
+    'none_cast': 'Nobody has a power that would help here.',
+    'too_few': '%s is too worn out to do that.',
+    'help_cast': 'use a power',
+    'class': 'Kind', 'roster_ac': 'Inv', 'roster_hits': 'HTK',
+    'can_train': '%s has made a new level! See the board at the beach '
+                 'house.',
+    'trainable': 'New level!',
+    'is_killed': '%s goes down!',
+    'ok': 'Fighting fit', 'asleep': 'Out cold', 'dead': 'Down',
+    'poisoned': 'Woozy', 'paralyzed': 'Stunned',
+    'is_poisoned': '%s feels woozy!', 'is_cured': '%s feels better.',
+    'poison_kills': '%s goes down!',
+    'guild': 'the beach house', 'Guild': 'The Squad Board',
+    'g_train': 'Make new levels',
+    'g_add': 'Call somebody in',
+    'g_remove': 'Leave somebody at %s',
+    'g_create': 'Try out a new recruit',
+    'g_order': 'Change who stands where',
+    'g_retire': 'Let a reserve go',
+    'training': 'A New Level!',
+    'temple': 'Mercy General', 'shop': 'The Blue Flamingo',
+    'heal_wounds': 'Treat everyone', 'raise': 'Admit',
+    'healed': 'Dr. Reyes stitches, splints and tuts.',
+}
+
+rules.skilled = lambda c, what: bool(
+    lv(c, 'alarms') if what in ('traps', 'locks') else lv(c, 'sleuth'))
+
+# -------------------------------------------------------------- the Squad
+
+
+def heroine(name, origin, kind, stats, pow, hp=4, pack=()):
+    look, wear, dyes = A.SQUAD[name]
+    return dict(
+        name=name, race=origin, cls=kind,
+        gear=[wear[s] for s in rules.SLOTS if s in wear], pack=list(pack),
+        set=dict(zip([k for k, _ in R.STATS], stats), pow=pow, look=look,
+                 dyes=dyes, bp=0, extra={'htk': hp}))
+
+
+PARTY = [
+    heroine('Columbia', 'Government', 'Powerhouse',
+            (76, 51, 20, 16, 12, 21, 16),
+            dict(inv=10, flight=1, heh=2, talk=1), pack=['bandage']),
+    heroine('Marmalade', 'Genetic Quirk', 'Acrobat',
+            (35, 40, 52, 18, 12, 15, 18),
+            dict(claws=1, inv=4, dark=1, acro=1, stealth=1, heh=1,
+                 martial=1), pack=['cola']),
+    heroine('Fern', 'Scientific Accident', 'Giantess',
+            (40, 45, 14, 13, 10, 14, 15),
+            dict(growth=5, inv=10, heh=1), pack=['cola']),
+    heroine('Kilowatt', 'Scientific Accident', 'Blaster',
+            (15, 25, 21, 16, 16, 21, 16),
+            dict(blast=8, big=8, ff=15, suck=1, flight=1),
+            pack=['cola', 'cola']),
+    heroine('Calamine', 'Supernatural Accident', 'Medic',
+            (12, 31, 18, 18, 18, 31, 20),
+            dict(heal=3, brain=5, aid=1, ff=15, talk=1),
+            pack=['salts', 'bandage', 'trauma']),
+    heroine('Midnight Rose', 'Supernatural Pupil', 'Mystic',
+            (10, 25, 20, 20, 20, 31, 20),
+            dict(brain=8, read=1, invis=1, xray=1, stealth=1, alarms=1,
+                 costume=1), pack=['cola', 'cola']),
+]
+
+WARDROBE['start'] = [
+    'tee', 'tee', 'sundress', 'sundress', 'trench', 'business', 'sunhat',
+    'shades', 'leotard', 'cape', 'domino', 'tights', 'leggings', 'skirt',
+    'trousers', 'sneakers', 'pumps', 'longgloves', 'scarf', 'sash']
+
+# ---------------------------------------------------------------- music
+
+MUSIC = {
+    'title': {      # surf guitar, more or less
+        'tempo': 330, 'bar': 8,
+        'chords': 'Em Em Am Em  C B Em B',
+        'lead': ('square', 0.25, 0.06),
+        'melody': """
+            E4 E4 G4 A4 B4 - A4 G4   | B4 - E5 - D5 B4 A4 G4  |
+            A4 A4 C5 D5 E5 - D5 C5   | B4 - - - G4 - - -      |
+            C5 - G4 - C5 D5 E5 -     | D#5 - B4 - F#4 - A4 -  |
+            G4 - B4 A4 G4 - F#4 -    | B4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.22, 'R2 . R2 R2 F2 . R2 .'),
+                   ('square', 0.125, 0.025, '. T4 F4 . . T4 F4 .')],
+        'drums': 'k h s k k h s h',
+    },
+    'hq': {         # a lazy afternoon
+        'tempo': 200, 'bar': 8,
+        'chords': 'F Dm Gm C  F Dm Bb C',
+        'lead': ('triangle', 0.5, 0.09),
+        'melody': """
+            A4 - C5 - - - A4 -    | F4 - - - D4 - F4 -    |
+            G4 - Bb4 - - - D5 -   | C5 - - - - - . .      |
+            A4 - C5 - F5 - E5 -   | D5 - - - A4 - - -     |
+            Bb4 - D5 - C5 - Bb4 - | G4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.18, 'R2 - - F2 - - R2 -'),
+                   ('square', 0.125, 0.02, '. . T4 . . T4 . .')],
+        'drums': 'k . h . s . h h',
+    },
+    'city': {       # the theme tune of a programme about speedboats
+        'tempo': 250, 'bar': 8,
+        'chords': 'Am F G Am  Am F G E',
+        'lead': ('square', 0.25, 0.055),
+        'melody': """
+            A4 - . C5 . E5 - -    | F5 - E5 - C5 - - -    |
+            D5 - . B4 . G4 - -    | A4 - - - - - . .      |
+            A4 - . C5 . E5 - -    | A5 - G5 - F5 - E5 -   |
+            D5 - . E5 . D5 - B4   | G#4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.22, 'R2 R2 R3 R2 R2 R3 R2 R3'),
+                   ('square', 0.125, 0.02, 'T4 . . T4 . . F4 .')],
+        'drums': 'k . s . k k s .',
+    },
+    'lab': {        # tiptoe
+        'tempo': 210, 'bar': 8,
+        'chords': 'Em Em C B  Em Am B Em',
+        'lead': ('square', 0.125, 0.05),
+        'melody': """
+            E4 . G4 . A#4 - B4 -  | . . E4 . G4 - F#4 -   |
+            C4 . E4 . G4 - A4 -   | F#4 - - - . . . .     |
+            E4 . G4 . B4 - E5 -   | C5 . A4 . E4 - - -    |
+            D#4 . F#4 . A4 - C5 - | B4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 . . R2 . . F2 .')],
+        'drums': 'k . h . h . s h',
+    },
+    'palms': {      # bossa nova for a hotel lobby
+        'tempo': 230, 'bar': 8,
+        'chords': 'Dm G C Am  Dm G C A',
+        'lead': ('triangle', 0.5, 0.09),
+        'melody': """
+            F4 - A4 - - C5 - -    | B4 - - A4 - - G4 -    |
+            E4 - G4 - - B4 - -    | A4 - - - - - . .      |
+            F4 - A4 - - D5 - -    | C5 - - B4 - - A4 -    |
+            G4 - - E4 - - - -     | C#5 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.18, 'R2 - - F2 F2 - - R2'),
+                   ('square', 0.125, 0.02, 'T4 . F4 . . T4 . F4')],
+        'drums': 'h . h s . h s .',
+    },
+    'gator': {      # something with a lot of teeth and a banjo
+        'tempo': 270, 'bar': 8,
+        'chords': 'Gm Gm Cm Gm  Eb D Gm D',
+        'lead': ('square', 0.125, 0.06),
+        'melody': """
+            G4 D4 G4 Bb4 D5 - Bb4 - | G4 - F4 - D4 - - -    |
+            C5 G4 C5 Eb5 G5 - Eb5 - | D5 - Bb4 - G4 - - -   |
+            Eb5 - Bb4 - G4 - Bb4 -  | A4 - F#4 - D4 - F#4 - |
+            G4 Bb4 D5 G5 F5 - D5 -  | A4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 . F2 . R2 . F2 .')],
+        'drums': 'k . s . k . s h',
+    },
+    'lair': {
+        'tempo': 190, 'bar': 8,
+        'chords': 'Cm Ab G Cm  Fm Cm G G',
+        'lead': ('square', 0.25, 0.05),
+        'melody': """
+            C4 - - Eb4 G4 - - -   | Ab4 - - G4 Eb4 - - -  |
+            B3 - - D4 G4 - F4 -   | Eb4 - - - C4 - - -    |
+            F4 - - Ab4 C5 - - -   | G4 - - Eb4 C4 - - -   |
+            D4 - F4 - Ab4 - B4 -  | G4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.22, 'R2 R2 . R2 . R2 R2 .'),
+                   ('square', 0.125, 0.02, '. . T4 . . . F4 .')],
+        'drums': 'k . k . s . . .',
+    },
+    'combat': {     # go-go boots
+        'tempo': 340, 'bar': 8,
+        'chords': 'A A D A  E D A E',
+        'lead': ('square', 0.25, 0.06),
+        'melody': """
+            A4 - C#5 A4 E5 - C#5 -  | A4 C#5 E5 A5 G5 - E5 - |
+            D5 - F#5 D5 A5 - F#5 -  | E5 - C#5 - A4 - - -    |
+            E5 - G#5 E5 B5 - G#5 -  | A5 - F#5 - D5 - F#5 -  |
+            E5 C#5 A4 C#5 E5 - A5 - | G#5 - - - E5 - - -""",
+        'voices': [('triangle', 0.5, 0.22, 'R2 R3 R2 R3 R2 R3 F2 F3'),
+                   ('square', 0.125, 0.025, 'T4 . F4 . T4 . F4 .')],
+        'drums': 'k h s h k k s s',
+    },
+    'victory': {
+        'tempo': 260, 'bar': 8, 'loop': False,
+        'chords': 'C F G C',
+        'lead': ('square', 0.25, 0.07),
+        'melody': """
+            G4 - C5 - E5 - G5 -   | A5 - F5 - C5 - A5 -   |
+            B5 - - G5 - - D6 -    | C6 - - - - - . .""",
+        'voices': [('triangle', 0.5, 0.22, 'R2 - R2 - R2 - R2 -'),
+                   ('square', 0.25, 0.03, 'T4 - F4 - T4 - F4 -')],
+        'drums': 'k . s . k k s .',
+    },
+}
+
+# ------------------------------------------------------- the beach house
+
+HQ = dict(
+    name='The Beach House', music='hq',
+    theme=dict(wall='hq_wall', door='hq_door', floor='hq_floor',
+               ceil='hq_ceil', ambient=6.0,
+               variants=[('hq_window', 0.3)]),
+    map=[
+        "###D##CC##M##",
+        "#....#..#...#",
+        "#....#..#...#",
+        "###+##++##+##",
+        "R...........B",
+        "#.k..t...d..B",
+        "##+##ooo##+##",
+        "#...#ooo#...#",
+        "#.J.#ooo#...X",
+        "#####ooo#####",
+    ],
+    legend={
+        'o': dict(solid=True, wall='hq_window'),
+        'D': dict(solid=True, wall='hq_den', hook='den'),
+        'C': dict(solid=True, wall='hq_closet', hook='closet'),
+        'M': dict(solid=True, wall='hq_map', hook='briefing'),
+        'R': dict(solid=True, wall='hq_board', shop='guild',
+                  name='The Squad Board', art='whole_squad',
+                  backdrop='hq_wall',
+                  greeting='Six photographs, a rota for the washing up, and '
+                           'a list of who has made a new level. New levels '
+                           'bring Character Points: spend them in the '
+                           'Danger Den, north-west.'),
+        'B': dict(solid=True, wall='hq_bunks', shop='bunks',
+                  name='The Bunks'),
+        'X': dict(solid=True, wall='hq_door', goto=['city', 3, 4, 2],
+                  ask='Out into Port Valencia?'),
+        'k': dict(sprite='sun_desk', title='The Police Radio',
+                  msg='"...and whoever keeps asking for the weather on this '
+                      'frequency, please stop."\n\nThe message about '
+                      'Farwell Drugs is pinned to the pad: Paloma and '
+                      'Third, south-west of here.'),
+        't': dict(sprite='potplant'),
+        'J': dict(requires='hilda_caught', sprite='hildacell_s', block=True,
+                  talk=dict(
+                      id='hilda', name='Iron Hilda', art='hildacell_face',
+                      backdrop='hq_cell',
+                      mind="It is very loud here and everybody is dead. The "
+                           "farm gate. Lotte laughing. If I do not think "
+                           "of it, it did not happen.",
+                      greeting='The big woman on the bunk does not look up. '
+                               '"You hit hard," she tells Columbia. "Good. '
+                               'I was tired." She will talk about her '
+                               'EMPLOYER, if asked, or the year.',
+                      unknown='She shrugs. The bunk creaks.',
+                      bye='"The soup is good."',
+                      topics={
+                          'NAME': '"Hilda Eisenmann. Iron Hilda was for the '
+                                  'posters."',
+                          'JOB': '"I was a soldier of the worst army there '
+                                 'has ever been. Then I was frozen. Now I '
+                                 'fetch SHOPPING."',
+                          'SHOPPING': '"I have a list. It says Farwell. I go '
+                                      'to Farwell! There are toothbrushes. '
+                                      'Nobody says there are TWO."',
+                          'EMPLOYER': '"A voice on the radio, the DOCTOR. He '
+                                      'woke me. But the money, the car, the '
+                                      'sandwiches: that is an old lady at a '
+                                      'place called GOLDEN PALMS. Except she '
+                                      'is not old."',
+                          'DOCTOR': '"I never saw his face. He has an '
+                                    'aeroplane. He took the satchel and he '
+                                    'left me on the grass. I should not be '
+                                    'surprised. It is always like this with '
+                                    'doctors."',
+                          'GOLDEN': '"Golden Palms, on Paloma, across from '
+                                    'the laboratory. They play cards all '
+                                    'night. They do not like costumes. In '
+                                    'ordinary CLOTHES, nobody looks."',
+                          'CLOTHES': '"A nice dress. A hat. No cape."',
+                          'YEAR': '"They tell me 1994. Everyone I knew was '
+                                  'wrong about everything, and they are all '
+                                  'dead, and there are so many kinds of '
+                                  'breakfast cereal."',
+                          'PHOTO': dict(
+                              needs='photo', takes='photo',
+                              flag='hilda_reformed',
+                              refuse='"I have no photographs. I have a '
+                                     'number."',
+                              text='She holds it by the edges for a long '
+                                   'time.\n\n"That is Lotte Adler. That is '
+                                   'me. They told me what happened to her '
+                                   'family was necessary, and I said yes, '
+                                   'because I was a coward, and I have been '
+                                   'strong ever since so nobody would '
+                                   'see."\n\nShe looks up. "She is ALIVE? '
+                                   'Here? Then I will tell you everything '
+                                   'I know. His CRANK. The alligator eats '
+                                   'the crank."'),
+                          'CRANK': '"The doctor hides under the alligator '
+                                   'park. The big jaws open with a brass '
+                                   'crank, and he is so clever he fed it to '
+                                   'a real one. Old Snapper. In the '
+                                   'south-east pool."',
+                      })),
+        'd': dict(sprite='dottie_s', block=True, talk=dict(
+            id='dottie', name='Dottie Farrow', art='dottie_face',
+            backdrop='hq_window',
+            mind="They're good girls. Don't tell them the roof fund is "
+                 "empty.",
+            greeting='Dottie ties her scarf. She was the SUNBEAM, from 1943 '
+                     'to 1951, and this is her house. "Shoes, girls. I have '
+                     'just done that floor. Well? Have you been to FARWELL '
+                     'yet?"',
+            bye='"Home by ten! Or noon."',
+            topics={
+                'NAME': '"Dorothy Farrow, dear. You live in my house."',
+                'JOB': '"Retired. I do the cooking, the mending and the '
+                       'police liaison. Your COSTUMES are in the closet, '
+                       'north, the middle door."',
+                'COSTUMES': '"Anything nobody has on hangs in the one '
+                            'wardrobe, so share. Match your colours! Pick a '
+                            'theme! A villain who is laughing at you is not '
+                            'listening to you. That is STYLE."',
+                'STYLE': '"Two or three colours that go together. Three or '
+                         'four pieces on one theme. A mask. A bit of cape. '
+                         'It all goes into the WHIP."',
+                'WHIP': '"What we call a good telling-off. Personality, '
+                        'fame and frocks. I once made a whole U-boat crew '
+                        'cry."',
+                'FARWELL': '"The drugstore, Paloma and Third, south-west '
+                           'corner of town. Talk to everybody. Look under '
+                           'everything. It is always under something."',
+                'SUNBEAM': '"I glowed. I still do, a bit, in the dark. '
+                           'There was a big German girl I fought three '
+                           'times in \'44, HILDA. Strong as a tram. She '
+                           'never once looked as if she was enjoying it."',
+                'HILDA': '"Iron Hilda. She went missing when Berlin fell. '
+                         'If you ever met her I think I\'d want you to be '
+                         'kind, after you had been careful."',
+            })),
+    })
+
+# -------------------------------------------------------------- the town
+
+PLAIN = ['stucco_a', 'stucco_b', 'stucco_c']
+CITY = dict(
+    name='Port Valencia', outdoor=True, music='city',
+    theme=dict(floor='street', wall='stucco_a', fog='#f8d8c0', light=8.0,
+               sky_top='#2878c8', sky_horizon='#f8d0b0'),
+    rate=0.02,
+    encounters=[(3, [('goon', 2, 4)]), (1, [('goon', 1, 2),
+                                           ('gunsel', 1, 2)]),
+                (1, [('bruiser', 1, 2)])],
+    map=[
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~p,,,p,,,,p,,,,p,,,~",
+        "~,aaaa,,bbbb,,cccc,~",
+        "~,aUaa,,bNbb,,cRcc,~",
+        "~..................~",
+        "~,,,p,,,,p,,,p,,,p,~",
+        "~,bbbb,,cccc,,aaaa,~",
+        "~,bTbb,,cDcc,,aHaa,~",
+        "~..................~",
+        "~..................G",
+        "~,cccc,,aaaa,,bbbb,~",
+        "~,cFcc,,aPaa,,bLbb,~",
+        "~....v.............~",
+        "~,p,h,,,p,h,,,p,h,p~",
+        "~~~~~~~~~~~~~~~~~~~~",
+    ],
+    legend={
+        '~': dict(solid=True, wall='seawall'),
+        ',': dict(floor='sidewalk'),
+        'a': dict(solid=True, wall=PLAIN), 'b': dict(solid=True, wall=PLAIN),
+        'c': dict(solid=True, wall=PLAIN),
+        'p': dict(floor='lawn', sprite='palmtree'),
+        'h': dict(floor='lawn', sprite='deckchair'),
+        'v': dict(sprite='squadcar', title='A Squad Car',
+                  msg='Two officers are sharing a doughnut. "It\'s in there," '
+                      'one says, pointing at the hole where the front of '
+                      'Farwell Drugs used to be. "She\'s long gone. Forensics '
+                      'says we\'re looking for either a woman or a tank."'),
+        'U': dict(solid=True, wall='front_house', goto=['hq', 11, 8, 3],
+                  ask='The beach house. Go in?'),
+        'T': dict(solid=True, wall='front_boutique', shop='boutique',
+                  name='A Stitch in Time', art='tailor_face',
+                  backdrop='hq_closet',
+                  greeting='Madame Odette lowers her sunglasses. "Darlings. '
+                           'Who DRESSED you? Try anything you like. The '
+                           'mirrors are kind and I am not."',
+                  stock=['leotard', 'leo_long', 'strapless', 'twopiece',
+                         'bodysuit', 'catsuit', 'tunic', 'jumpsuit', 'nurse',
+                         'robe', 'armor_scale', 'trench', 'sundress', 'gown',
+                         'business', 'tights', 'fishnets', 'stripes',
+                         'leggings', 'trousers', 'skirt', 'pleats',
+                         'tigerlegs', 'leaflegs', 'pumps', 'ankleboots',
+                         'kneeboots', 'thighboots', 'combatboots', 'sandals',
+                         'sneakers', 'shortgloves', 'longgloves',
+                         'gauntlets', 'bracelets', 'leafcuffs', 'cape',
+                         'longcape', 'flagcape', 'scarf', 'leafcape',
+                         'labcoat', 'domino', 'starmask', 'cowl', 'catears',
+                         'tiara', 'tophat', 'witchhat', 'nursecap', 'wreath',
+                         'sunhat', 'shades', 'sash', 'buckle', 'tail',
+                         'chainbelt', 'lasso', 'umbrella', 'flagstaff',
+                         'luckycharm']),
+        'R': dict(solid=True, wall='front_radio', shop='boutique',
+                  name='Radio Barn', art='gadgetman_face',
+                  backdrop='store_shelf',
+                  greeting='Skip has solder in his eyebrows. "Hey, it\'s '
+                           'YOU guys! Okay. Okay. So I\'ve been working on '
+                           'some stuff in the back. Legally it\'s all ham '
+                           'radio."',
+                  stock=['kevlar', 'powersuit', 'kneepads', 'skates',
+                         'jetboots', 'workgloves', 'clawgloves',
+                         'powerfists', 'jetpack', 'stealthcloak', 'visor',
+                         'helmet', 'psihelm', 'utility', 'medbelt',
+                         'ffbelt', 'raygun', 'blaster', 'shieldw', 'wrench',
+                         'megaphone', 'syringe', 'wristradio',
+                         'nightgoggles', 'medkit', 'battery', 'camera',
+                         'holobelt']),
+        'H': dict(solid=True, wall='front_hosp', shop='temple',
+                  name='Mercy General', art='doctor_face',
+                  backdrop='lab_wall',
+                  greeting='Dr. Reyes does not look up from the chart. "Let '
+                           'me guess. Through a wall. Again."'),
+        'D': dict(solid=True, wall='front_diner', shop='shop',
+                  name='The Blue Flamingo', art='waitress_face',
+                  backdrop='store_wall',
+                  stock=['cola', 'smoothie', 'bandage', 'salts', 'trauma'],
+                  greeting='"Booth in the back, hon, the one with the '
+                           'reinforced seat," says Marge. "I keep a first '
+                           'aid shelf now. Guess why."'),
+        'N': dict(solid=True, wall='front_news', shop='courier',
+                  name='The Valencia Courier', art='reporter_face',
+                  backdrop='palms_wall'),
+        'F': dict(solid=True, wall='front_farwell', goto=['store', 6, 7, 0],
+                  ask='Farwell Drugs, or what is left of it. Step in over '
+                      'the glass?'),
+        'L': dict(solid=True, wall='lab_locked', hook='labs_front',
+                  name='Farwell Labs'),
+        'P': dict(solid=True, wall='front_palms', hook='palms_front',
+                  name='Golden Palms'),
+        'G': dict(solid=True, wall='front_gate', hook='gator_gate',
+                  name='The Causeway'),
+    })
+
+# --------------------------------------------------------- the drugstore
+
+STORE = dict(
+    name='Farwell Drugs', music='lab',
+    theme=dict(wall='store_wall', floor='store_floor', ceil='store_ceil',
+               ambient=6.0),
+    map=[
+        "##############",
+        "#e...|....|g.#",
+        "#..|.|.WW.|..#",
+        "#.W|...|....m#",
+        "#.a|.W.|.WW..#",
+        "#..W...|.....#",
+        "#.||....WW|..#",
+        "#..c...p....##",
+        "######X#######",
+    ],
+    legend={
+        '|': dict(solid=True, wall='store_shelf'),
+        'W': dict(solid=True, wall='store_wreck',
+                  msg_bump='Smashed. Somebody has written DOG SHAMPOO on '
+                           'their hand and then, apparently, hit the shelf '
+                           'with it.'),
+        'X': dict(solid=True, wall='store_wreck', goto=['city', 3, 12, 2],
+                  ask='Back out to the street?'),
+        'c': dict(sprite='cop_s', block=True, talk=dict(
+            id='cop', name='Sergeant Ruiz', art='cop_face',
+            mind='If one of them signs my cast, my daughter will finally '
+                 'think I am cool.',
+            greeting='"Glad you came. I got four WITNESSES who saw four '
+                     'different women and a crime with no point to it."',
+            bye='"Mind the glass."',
+            topics={
+                'NAME': '"Ruiz. We met at the thing with the squid."',
+                'JOB': '"Police. I hold the tape, you go under it."',
+                'WITNESSES': '"Guy who draws comics, on the left. The '
+                             'MANAGER, over by the till, he\'s a mess. A '
+                             'sweet old lady by the laxatives. And the '
+                             'paramedic, who wants a word with your kind '
+                             'generally."',
+                'MANAGER': '"Mr. Pell. Go easy."',
+                'COAT': '"Coat? What coat? We haven\'t done the north-west '
+                        'corner yet, there\'s half a ceiling on it."',
+            })),
+        'p': dict(sprite='paramedic_s', block=True, talk=dict(
+            id='paramedic', name='A paramedic', art='paramedic_face',
+            mind='I got into this to help people. I am so tired of '
+                 'sweeping them up.',
+            greeting='"Don\'t talk to my patient. Darleen\'s got a '
+                     'concussion and a broken WRIST, and whoever did it was '
+                     'one of YOURS."',
+            topics={
+                'NAME': '"Does it matter?"',
+                'JOB': '"Picking up what\'s left when you lot have had '
+                       'your fun."',
+                'WRIST': '"Crushed, one-handed, like a bread stick. Then '
+                         'thrown the length of the aisle. She\'ll mend. No '
+                         'ordinary woman did that."',
+                'YOURS': '"Capes. ... Look. You came, at least. She asked '
+                         'me to say it was a big blonde woman with a '
+                         'SHOPPING list."',
+                'SHOPPING': '"That\'s what she said. Kept waving it."',
+            })),
+        'a': dict(sprite='artist_s', block=True, talk=dict(
+            id='artist', name='Mark, an artist', art='artist_face',
+            mind='Cape. Definitely a cape. No. BRAIDS.',
+            greeting='"I was going to the payphone. My car died. Best '
+                     'thing that ever happened to me." He turns his '
+                     'SKETCHPAD round.',
+            topics={
+                'NAME': '"Mark. I draw comics. You should really let me '
+                        'draw you."',
+                'JOB': '"I told you, comics. It pays in pizza."',
+                'SKETCHPAD': 'It is very good: a huge blonde woman in scale '
+                             'mail, braids flying, getting into a '
+                             'Mercedes.\n\n"She came out yelling in GERMAN '
+                             'and drove off. She\'d had a big trench COAT '
+                             'on going in. Not coming out."',
+                'GERMAN': '"I think it was German. I got C\'s."',
+                'COAT': '"Long one. And a hat. She must have ditched them '
+                        'in there."',
+            })),
+        'g': dict(sprite='granny_s', block=True, talk=dict(
+            id='granny', name='Mrs. Adler', art='granny_face',
+            mind='It was Hilde. After fifty-eight years, and she has not '
+                 'aged a day, and she did not know me.',
+            greeting='A tiny old lady is reading the back of a packet. '
+                     '"The other one leaves a chalky taste," she says. "Did '
+                     'you want to ask about the BIG girl?"',
+            unknown='"I only came in for a laxative, dear."',
+            bye='"Wear a cardigan."',
+            topics={
+                'NAME': '"Charlotte Adler. LOTTE, when I was little."',
+                'JOB': '"I taught piano for forty years. I was very bad."',
+                'BIG': '"She kept patting her pockets and saying this had '
+                       'to be the place, it had to be. In German. Such '
+                       'old-fashioned German. From the FARM country, like '
+                       'mine."',
+                'FARM': '"We left in 1937. Those who could." She looks at '
+                        'the packet for a while.',
+                'LOTTE': dict(
+                    needs='hilda_caught',
+                    refuse='"Nobody has called me that since the farm."',
+                    gives='photo',
+                    text='"Hilde? In your SPARE ROOM?" She sits down on a '
+                         'box of cotton wool. Then she takes a photograph '
+                         'out of her handbag, as if it had been there every '
+                         'day for fifty-eight years. "Give her this. Ask '
+                         'her about the PHOTO. Tell her... no. Just give '
+                         'her this."'),
+            })),
+        'm': dict(sprite='manager_s', block=True, talk=dict(
+            id='manager', name='Mr. Pell', art='manager_face',
+            mind='Head office is going to say this is my fault.',
+            greeting='"I TOLD her! I told her we don\'t carry those! It was '
+                     'all CHEMICALS! I have toothbrushes! I have seasonal '
+                     'candy!"',
+            topics={
+                'NAME': '"Daniel Pell, assistant, no, manager. Since '
+                        'March."',
+                'JOB': '"I manage a drugstore. I used to."',
+                'CHEMICALS': '"Long names, a whole list of them. The sort '
+                             'of thing they have at the LABS, not here! '
+                             'Same company. People mix us up on the phone '
+                             'all the time."',
+                'LABS': '"FARWELL LABS. Same street, east end. She had it '
+                        'written on the LIST, if she\'d only read to the '
+                        'bottom!"',
+                'LIST': '"She snatched it back and stuffed it in her coat, '
+                        'and then she took the coat OFF, and then..." He '
+                        'looks at the north-west corner and shuts his '
+                        'eyes.',
+            })),
+        'e': dict(sprite='wreckage', sprite_after='wreckage',
+                  fight=[('goon', 4)], flag='coat_fight', run=False,
+                  fight_msg='Under the fallen shelves: the corner of a very '
+                            'large trench coat.\n\nAs you reach for it, four '
+                            'men in hats come in through the place where '
+                            'the window was. "Afternoon, ladies," says the '
+                            'first. "That\'s our associate\'s coat. We\'ll '
+                            'take it from here."',
+                  hook='coat'),
+    })
+
+# ---------------------------------------------------------- Farwell Labs
+
+LAB1 = dict(
+    name='Farwell Labs, Night', music='lab',
+    theme=dict(wall='lab_wall', door='lab_door', locked='lab_locked',
+               floor='lab_floor', ceil='lab_ceil', ambient=2.4,
+               variants=[('lab_window', 0.3)]),
+    rate=0.05,
+    encounters=[(3, [('drone', 1, 2)]), (3, [('labrat', 2, 4)]),
+                (1, [('blob', 1, 1)]), (1, [('drone', 1, 1),
+                                           ('labrat', 1, 3)])],
+    map=[
+        "################",
+        "#s..#..q..#...l#",
+        "#...+.....+....#",
+        "#..l#.....#..b.#",
+        "#####..##+######",
+        "#...#..+......l#",
+        "#.b.+..#.b..o..#",
+        "#..l#..#.......#",
+        "#####..#########",
+        "#k..+..+.....g=D",
+        "#.L.#n.#..b....#",
+        "######X#########",
+    ],
+    legend={
+        'X': dict(solid=True, wall='lab_door', goto=['city', 15, 12, 2],
+                  ask='Back out to Paloma Avenue?'),
+        'D': dict(goto=['lab2', 1, 10, 1], floor='lab_floor',
+                  ask='The Red Wing: AUTHORISED PERSONNEL ONLY. Go in?'),
+        '=': dict(solid=True, door='locked', key='wingpass',
+                  wall='red_locked', alarm=[('drone', 3)],
+                  locked_msg='EXPERIMENTAL WING. The lock wants a red '
+                             'pass.'),
+        'b': dict(sprite='labbench'),
+        'n': dict(sprite='guard_s', block=True, talk=dict(
+            id='guard', name='Mr. Cobb, night guard', art='guard_face',
+            mind='The Red Wing hums. It never used to hum. I have not told '
+                 'anyone because of my pension.',
+            greeting='"Evening, ladies. Somebody took the SIDE DOOR off '
+                     'about ten minutes ago. Off. Like a jar. And the '
+                     'ROBOTS have gone funny."',
+            bye='"I\'ll be right here. In the cupboard."',
+            topics={
+                'NAME': '"Lester Cobb. Thirty years here."',
+                'JOB': '"I watch. I\'ve never had to do the next bit."',
+                'SIDE': '"Big lady. Said good evening, I\'ll give her '
+                        'that. She went through to the RED WING."',
+                'ROBOTS': '"Security. Company put \'em in last year. They\'re '
+                          'meant to know a badge from a burglar."',
+                'RED': '"Experimental. I don\'t go in there. The PASS is in '
+                       'the locker in the north-west room, only there\'s a '
+                       'geranium in with it now."',
+                'PASS': '"North-west room. Say hello to the geranium. Or '
+                        'don\'t."',
+                'MR': '"Mr. Farwell? Nice man. Never seen him at night. '
+                      'Never seen him in the daytime, now you ask."',
+            })),
+        's': dict(sprite='locker', sprite_after='locker_open',
+                  fight=[('creeper', 2)], flag='geranium',
+                  fight_msg='Something has been watering the pot plants '
+                            'with the wrong bottle.', item='wingpass',
+                  item_msg='In the locker behind the flowerpots hangs a red '
+                           'pass: EXPERIMENTAL WING.'),
+        'q': dict(fight=[('guardbot', 1), ('drone', 2)],
+                  fight_msg='"WELCOME TO FARWELL LABS," says a large robot. '
+                            '"YOUR VISIT IS NOT IMPORTANT TO US."'),
+        'o': dict(fight=[('blob', 2)], run=True,
+                  fight_msg='Two puddles on the floor stand up.'),
+        'k': dict(fight=[('labrat', 6)],
+                  fight_msg='The cages are open, and their tenants have '
+                            'been at the growth hormone.'),
+        'g': dict(fight=[('guardbot', 2)],
+                  fight_msg='Two robots stand at the red door. "BADGE," they '
+                            'say, together, and do not wait.'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='4d20+30', items=['smoothie', 'bandage'],
+                             look='A staff locker. Open it, in the public '
+                                  'interest?')),
+        'L': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='2d20', items=['kevlar', 'visor'],
+                             look='SECURITY, says the locker. It is '
+                                  'humming.', trap='blast')),
+    })
+
+LAB2 = dict(
+    name='The Red Wing', music='lab',
+    theme=dict(wall='red_wall', door='red_door', locked='red_locked',
+               floor='lab_floor', ceil='lab_ceil', ambient=2.4,
+               variants=[('red_vats', 0.35)]),
+    rate=0.05,
+    encounters=[(3, [('creeper', 1, 2)]), (2, [('guardbot', 1, 2)]),
+                (2, [('blob', 1, 3)]), (1, [('drone', 2, 3)])],
+    map=[
+        "################",
+        "#v.....#....l..#",
+        "#..v...+...v...#",
+        "#......#.....f.#",
+        "###+##########+#",
+        "#......+..c....#",
+        "#.vv.b.#.......#",
+        "#......###S#####",
+        "###+####l..#...#",
+        "#......#...#.H.#",
+        "D......+.y.=...#",
+        "#..b...#...#...#",
+        "################",
+    ],
+    legend={
+        'D': dict(goto=['lab1', 13, 9, 3], floor='lab_floor',
+                  ask='Back to the main building?'),
+        'v': dict(sprite='tube', once=True, title='A Tube',
+                  msg='A steel tube with a window. The frost has been wiped '
+                      'off from the inside.'),
+        'b': dict(sprite='labbench'),
+        '=': dict(solid=True, door='locked', key='', wall='red_locked',
+                  alarm=[('guardbot', 2), ('drone', 2)],
+                  locked_msg='From the other side comes the sound of '
+                             'somebody reading labels aloud, slowly, in '
+                             'German.'),
+        'f': dict(sprite='scientist_s', block=True, talk=dict(
+            id='okafor', name='Dr. Okafor', art='scientist_face',
+            mind='If they ask who signed for the equipment I am going to '
+                 'have to say it was me.',
+            greeting='A woman in a lab coat is sitting under a bench with a '
+                     'sandwich. "Is it over? Is it the PLANTS or the big '
+                     'lady? I only stayed late to finish the paper on '
+                     'EVERGREEN."',
+            bye='"Could somebody walk me to my car? No? All right."',
+            topics={
+                'NAME': '"Adaeze Okafor. Biochemistry."',
+                'JOB': '"I test what I\'m sent. I stopped asking by whom. '
+                       'That was a mistake, I think."',
+                'PLANTS': '"They like the light switched off. They like '
+                          'everything else less."',
+                'EVERGREEN': '"A capsule. Takes forty years off, and puts '
+                             'them back after a day with interest. People '
+                             'who take it can\'t stop. The maker is a man '
+                             'called VANDERGEIST, and he wants what is in '
+                             'that storeroom to make more."',
+                'VANDERGEIST': '"He lectured me once. Brilliant. Every '
+                               'slide was of himself. If you could get his '
+                               'FORMULA I could make something to undo '
+                               'it."',
+                'FORMULA': dict(
+                    needs='formula', takes='formula', gives='antidote',
+                    refuse='"For the ANTIDOTE I\'d need his own notes. '
+                           'Wherever he keeps them."',
+                    text='She reads it standing up, and then sitting down. '
+                         '"Oh, that\'s clever. Oh, that\'s HORRID. Give me '
+                         'ten minutes."\n\nIt takes twelve. "Forty doses. '
+                         'They\'ll be as old as they ever were. But '
+                         'they\'ll be well."'),
+                'ANTIDOTE': '"Take it to whoever has been swallowing the '
+                            'stuff. Golden Palms, isn\'t it? I did wonder '
+                            'about the tennis."',
+            })),
+        'y': dict(fight=[('creeper', 3)],
+                  fight_msg='The conservatory has got in.'),
+        'c': dict(fight=[('guardbot', 2), ('blob', 2)],
+                  fight_msg='"THIS AREA IS BEING CLEANED," says a robot, '
+                            'pushing two large green puddles.'),
+        'H': dict(sprite='hilda_s', sprite_after='',
+                  fight=[('hilda', 1), ('guardbot', 2)], flag='hilda_won', run=False,
+                  fight_msg='She fills the storeroom: scale mail, yellow '
+                            'braids, a satchel full of bottles. She checks '
+                            'the last item off a list in pencil.\n\n"Six '
+                            'of you," says IRON HILDA. "In 1944 they sent '
+                            'one." Two robots roll in behind you. "Good. Come, '
+                            'then."',
+                  hook='hilda_down'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20+40', items=['battery', 'smoothie'],
+                             look='SAMPLES. DO NOT SHAKE.')),
+    })
+
+# ---------------------------------------------------------- Golden Palms
+
+PALMS = dict(
+    name='Golden Palms', music='palms',
+    theme=dict(wall='palms_wall', door='palms_door', locked='palms_locked',
+               floor='palms_floor', ceil='palms_ceil', ambient=4.0,
+               variants=[('palms_art', 0.25)]),
+    rate=0.0,
+    map=[
+        "#################",
+        "#...#r....t#.q..#",
+        "#.L.+.t..y.=..M.#",
+        "#...#......#....#",
+        "##+####++#####=##",
+        "#...............#",
+        "#..u...t...h..g.#",
+        "##+####+##+####+#",
+        "#...##...#..##..#",
+        "#.l.##.n.#.o##k.#",
+        "#...##...#..##..#",
+        "#######X#########",
+    ],
+    legend={
+        'X': dict(solid=True, wall='palms_door', goto=['city', 9, 12, 2],
+                  ask='Out to Paloma Avenue?'),
+        't': dict(sprite='cardtable', title='A Card Table', once=True,
+                  msg='Canasta, abandoned in mid-hand. Whoever was winning '
+                      'had thirty thousand dollars and a lot of bobby pins '
+                      'on the table.'),
+        '=': dict(solid=True, door='locked', key='', alarm=[('silk', 3)],
+                  locked_msg='MRS. BELLACOSA. PRIVATE. WIPE YOUR FEET.'),
+        'n': dict(sprite='doorman_s', block=True, talk=dict(
+            id='doorman', name='Enzo, the doorman', art='doorman_face',
+            mind='My grandmother is twenty-five and she is dating my '
+                 'friend Paulie.',
+            greeting='"Welcome to Golden Palms, a Mature Living Community," '
+                     'says the doorman, as a young man on roller skates '
+                     'goes by. "Visitors are asked not to REMARK on '
+                     'anything."',
+            topics={
+                'NAME': '"Enzo. It says it on the jacket."',
+                'JOB': '"I open the door. I close the door. I seen '
+                       'NOTHING."',
+                'REMARK': '"You remarked."',
+                'NOTHING': '"Last year everybody here was eighty. Then '
+                           'Mrs. BELLACOSA got the CAPSULES. That\'s all '
+                           'the nothing I seen."',
+                'BELLACOSA': '"North-east suite. Her nephews sit outside. '
+                             'If you was dressed NICE, regular clothes, '
+                             'they might take you for somebody\'s niece."',
+                'CAPSULES': '"They ran out in the spring. It got ugly. You '
+                            'ever see a person get sixty years back in one '
+                            'weekend?"',
+                'NICE': '"No masks. No capes. No... whatever that is."',
+            })),
+        'o': dict(sprite='sal_s', block=True, talk=dict(
+            id='sal', name='Uncle Sal', art='sal_face',
+            mind='I was twenty-six for six months and I spent it playing '
+                 'cards. With the same people.',
+            greeting='An old man in a loud shirt sits by himself with a '
+                     'game of patience. "I quit the stuff," he says. "Cold '
+                     'turkey. Everybody else here is a teenager. It\'s like '
+                     'living in a SODA FOUNTAIN with hitmen."',
+            topics={
+                'NAME': '"Salvatore. Sal."',
+                'JOB': '"Retired. From what, you don\'t ask, and I don\'t '
+                       'get up."',
+                'SODA': '"They want more. They\'d sell their own KIDS for '
+                        'more. So they went to this DOCTOR."',
+                'DOCTOR': '"Vandergeist. A creep. He says, I can make it, '
+                          'but I need this and that. Constanza hires muscle '
+                          'to get it. And he\'ll keep \'em on a string for '
+                          'ever. I seen that racket. I RAN that racket."',
+                'KIDS': '"CONSTANZA has the last six capsules. She won\'t '
+                        'part with \'em."',
+                'CONSTANZA': '"Mama Bellacosa. Watch the rolling pin. No, '
+                             'sorry, it\'s a tommy gun again now."',
+            })),
+        'u': dict(hook='mobsters', gang=[('youngster', 2), ('goon', 2)],
+                  look='Two lads in loud shirts look up from a pinball '
+                       'machine.'),
+        'h': dict(hook='mobsters', gang=[('moll', 2), ('youngster', 2)],
+                  look='Two glamorous women are doing each other\'s nails, '
+                       'beside a violin case.'),
+        'y': dict(hook='mobsters', gang=[('gunsel', 3), ('bruiser', 2)],
+                  look='The back room: smoke, a green lamp, and five men '
+                       'who stop talking.'),
+        'g': dict(hook='mobsters', gang=[('silk', 3)],
+                  look='Three very large nephews in silk suits are sitting '
+                       'outside a door.'),
+        'M': dict(sprite='mama_s', sprite_after='',
+                  fight=[('mama', 1), ('silk', 3)], flag='mama_won',
+                  run=False,
+                  fight_msg='CONSTANZA BELLACOSA is eighty-one, and looks '
+                            'twenty-nine, and has not forgiven anybody for '
+                            'anything in either.\n\n"You arrested my '
+                            'German," she says. "You know what a good German '
+                            'COSTS?" She picks up something from beside the '
+                            'knitting. "Sit down. Eat something. You\'re '
+                            'not leaving."',
+                  hook='mama_down'),
+        'q': dict(requires='mama_won', sprite='mamaold_s', block=True,
+                  talk=dict(
+                      id='mama', name='Mama Bellacosa', art='mamaold_face',
+                      mind='I only wanted to dance at the wedding. My '
+                           'granddaughter\'s. I wanted my knees.',
+                      greeting='The last capsule has worn off. She is very '
+                               'small, in a very big chair, under police '
+                               'guard. "So. You win. Look what you win." '
+                               'Her hands shake. "That DOCTOR..."',
+                      bye='"Take a cannoli. I\'m a criminal, not an '
+                          'animal."',
+                      topics={
+                          'NAME': '"You broke my door down. You know my '
+                                  'name."',
+                          'JOB': '"Grandmother."',
+                          'DOCTOR': '"Vandergeist. He takes the money, he '
+                                    'takes the chemicals, he sends a '
+                                    'postcard. GATOR KINGDOM! I take my '
+                                    'kids there in 1962!"',
+                          'GATOR': '"East, over the causeway. It closed. '
+                                   'He\'s underneath. He thinks I don\'t '
+                                   'have people who can follow an '
+                                   'aeroplane?"',
+                          'ANTIDOTE': dict(
+                              needs='antidote', takes='antidote',
+                              flag='cured', gold=1000,
+                              refuse='"There\'s no antidote. There\'s more, '
+                                     'or there\'s this."',
+                              text='She looks at the flask, and at her '
+                                   'hands. Then she bangs on the wall with '
+                                   'the rolling pin. "EVERYBODY! In here! '
+                                   'You take your MEDICINE!"\n\nThey queue '
+                                   'up, forty of them, like children. '
+                                   'Afterwards nobody is shaking.\n\n"For '
+                                   'your roof," she says, and pushes an '
+                                   'envelope across. "Don\'t argue with '
+                                   'me."'),
+                      })),
+        'L': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20+60', items=['evergreen', 'evergreen',
+                                                    'gown'],
+                             look='A linen cupboard, with a padlock a child '
+                                  'could open.')),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20', items=['umbrella', 'trauma'],
+                             look='Lost property.')),
+        'k': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='10d20+100', items=['luckycharm'],
+                             look='The petty cash. It is not petty.',
+                             trap='poison')),
+        'r': dict(sprite='potplant', once=True, title='A Pot Plant',
+                  msg='There is a microphone in it. It says FBI on the '
+                      'bottom. There is another microphone in the first '
+                      'microphone.'),
+    })
+
+# ---------------------------------------------------------- Gator Kingdom
+
+GATOR = dict(
+    name='Gator Kingdom', outdoor=True, music='gator',
+    theme=dict(floor='gk_floor', wall='gk_wall', fog='#a8b890', light=5.0,
+               sky_top='#4a6a78', sky_horizon='#e8c890',
+               variants=[('gk_sign', 0.04)]),
+    rate=0.05,
+    encounters=[(3, [('gator', 1, 3)]), (2, [('gatorman', 1, 2)]),
+                (2, [('mascot', 1, 2)]), (1, [('gator', 1, 2),
+                                             ('gatorman', 1, 1)])],
+    map=[
+        "%%%%%%%%%%%%%%%%%%%%",
+        "%...ww..%.....ww..c%",
+        "%.%%.w..%.%%%..w.%.%",
+        "%.%%.....s..%....%.%",
+        "%.%%%%.%%%..%.%%%%.%",
+        "X....r.%.a..%...n..%",
+        "%%%%.%.%....w.%%%%.%",
+        "%..%.%.%%%%.ww.%...%",
+        "%.l%.%....%.w..%.s.%",
+        "%.%%.%.%%.%...%%...%",
+        "%....w..%....ww..%.%",
+        "%.%%%w%.%%%%%.%%%%.%",
+        "%...ww...m..J....zw%",
+        "%%%%%%%%%%%%%%%%%%%%",
+    ],
+    legend={
+        '%': dict(solid=True),
+        'X': dict(solid=True, wall='gk_booth', goto=['city', 18, 9, 3],
+                  ask='Back over the causeway to town?'),
+        'w': dict(floor='gk_water'),
+        's': dict(sprite='gatorstatue', once=True, title='Gus Gator',
+                  msg='"HI THERE, GATOR FANS!" says the statue, as you step '
+                      'up. "REMEMBER: KEEP YOUR ARMS INSIDE... INSIDE... '
+                      'INSIDE..."'),
+        'r': dict(sprite='ranger_s', block=True, talk=dict(
+            id='ranger', name='Wilma Teague', art='ranger_face',
+            mind='I hand-raised that gator. He had a bow on.',
+            greeting='A lean old woman in a ranger\'s hat is counting '
+                     'alligators on a clipboard. "Park\'s shut. Been shut '
+                     'since \'87. Somebody ought to tell the ROBOTS. And '
+                     'the ones on two LEGS."',
+            bye='"Walk heavy. They like to know you\'re coming."',
+            topics={
+                'NAME': '"Wilma Teague. I was the lady in the tank."',
+                'JOB': '"Feeding. Nobody pays me. Nobody told the gators."',
+                'ROBOTS': '"The old singing Guses. Somebody\'s been '
+                          'mending them. Not to sing."',
+                'LEGS': '"Gators that stand up. That\'s not evolution, '
+                        'that\'s MEDDLING."',
+                'MEDDLING': '"Little fella in a white coat. Goes in and out '
+                            'by the Tunnel of Gators, the big JAWS, south '
+                            'side. Lights under there at night."',
+                'JAWS': '"Opens with a brass crank. He used to leave it on '
+                        'a hook, till the day he dropped it, and SNAPPER '
+                        'ate it."',
+                'SNAPPER': '"Fourteen foot, and grumpy since the clock. He '
+                           'lies up in the east pool. I\'d take it kindly '
+                           'if you only knocked him out."',
+            })),
+        'a': dict(fight=[('gatorman', 3)],
+                  fight_msg='Three alligators get up. All the way up.'),
+        'n': dict(fight=[('mascot', 3)],
+                  fight_msg='"IT\'S ALWAYS A GATOR DAY AT GATOR KINGDOM!" '
+                            'sing three Guses, with the doors locked behind '
+                            'them.'),
+        'm': dict(fight=[('mascot', 2), ('henchman', 3)],
+                  fight_msg='Men in purple jumpsuits are unloading a truck '
+                            'marked FARWELL. "Uh-oh," says one. "It\'s the '
+                            'real ones."'),
+        'z': dict(sprite='snapper', sprite_after='',
+                  fight=[('snapper', 1), ('gator', 3)], flag='snapper_won',
+                  fight_msg='The log at the edge of the water opens one '
+                            'yellow eye. It is ticking.',
+                  item='gearkey',
+                  item_msg='Old Snapper sulks, hiccups, and gives up a '
+                           'BRASS CRANK, a wristwatch and most of a '
+                           'deckchair.'),
+        'c': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='8d20+80', items=['jetpack', 'trauma'],
+                             look='PROPERTY OF THE ROCKET-GATOR STUNT '
+                                  'SHOW.')),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20+60', items=['bracelets', 'smoothie'],
+                             look='A prize cupboard. Every prize has been '
+                                  'chewed but these.')),
+        'J': dict(solid=True, wall='gk_jaws', hook='jaws',
+                  name='The Tunnel of Gators'),
+    })
+
+# --------------------------------------------------------------- the lair
+
+LAIR = dict(
+    name="Dr. Vandergeist's Lair", music='lair',
+    theme=dict(wall='lair_wall', door='lair_door', locked='lair_locked',
+               floor='lair_floor', ceil='lair_ceil', ambient=3.0,
+               variants=[('lair_console', 0.2), ('lair_tubes', 0.12)]),
+    rate=0.05,
+    encounters=[(3, [('henchman', 2, 5)]), (2, [('warbot', 1, 1)]),
+                (1, [('henchman', 2, 3), ('mascot', 1, 1)])],
+    map=[
+        "##################",
+        "#l..#....#....#V.#",
+        "#...+....+.C..=..#",
+        "#...#..b.#....#..#",
+        "##+##....#....####",
+        "#...######+#######",
+        "#.A.+.........+..#",
+        "#...#..v..v...#.L#",
+        "##+###+####+##+###",
+        "#...#...#...#....#",
+        "#.h.#.f.#.w.#..k.#",
+        "#...#...#...#....#",
+        "##X###############",
+    ],
+    legend={
+        'X': dict(solid=True, wall='lair_door', goto=['gator', 11, 12, 3],
+                  ask='Back up to Gator Kingdom?'),
+        'b': dict(sprite='labbench', once=True, title='Blueprints',
+                  msg='Drawings of six robots. Measurements for six '
+                      'costumes. A note: "Why does the orange one need a '
+                      'TAIL? Investigate. Make ENORMOUS."'),
+        'v': dict(sprite='tube'),
+        '=': dict(solid=True, door='locked', key='keycard',
+                  wall='lair_locked', nopick=True,
+                  locked_msg='A steel door a foot thick. It wants a '
+                             'keycard, and nothing else will do. From '
+                             'behind it comes the sound of someone '
+                             'rehearsing a laugh.'),
+        'h': dict(fight=[('henchman', 5), ('warbot', 1)],
+                  fight_msg='"Intruders!" shouts a man in a purple '
+                            'jumpsuit, dropping his sandwich.'),
+        'A': dict(sprite='dup_columbia_s', sprite_after='',
+                  fight=[('dupcol', 1), ('dupmar', 1), ('dupkil', 1)],
+                  flag='dups_won', run=False,
+                  fight_msg='Three women stand in the gloom. You know the '
+                            'boots. You know the cape. "WE," says one, in '
+                            'Columbia\'s voice, with the batteries low, '
+                            '"ARE THE SUNSHINE SQUAD."\n\n"My chin," says '
+                            'Columbia, "does NOT look like that."',
+                  after='The duplicates lie in pieces. "They had the '
+                        'costumes right, at least," says Midnight Rose. '
+                        '"No STYLE, though."'),
+        'f': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20+100', items=['formula', 'holobelt'],
+                             look='A filing cabinet: EVERGREEN. On top, a '
+                                  'framed photograph of Dr. Vandergeist '
+                                  'shaking hands with Dr. Vandergeist.')),
+        'w': dict(fight=[('warbot', 2)],
+                  fight_msg='The workshop. Two of the machines on the '
+                            'benches sit up.'),
+        'k': dict(fight=[('warbot', 1), ('henchman', 4)], item='keycard',
+                  fight_msg='The guardroom. Four men, one very large '
+                            'machine, and a birthday cake.',
+                  item_msg='On a hook by the cake: a KEYCARD.'),
+        'C': dict(sprite='dup_marmalade_s', sprite_after='wreckage',
+                  fight=[('colossal', 1), ('henchman', 4)], flag='colossal_won', run=False,
+                  fight_msg='The hangar. Something is sitting in it with '
+                            'its knees drawn up, and it stands, and stands, '
+                            'and goes on standing.\n\n"Oh, that is just '
+                            'RUDE," says Marmalade, forty feet below her '
+                            'own face.',
+                  after='It comes down like a department store. Somewhere '
+                        'in the wreck a speaker says "MEOW", and stops.'),
+        'V': dict(sprite='vandergeist_s', sprite_after='',
+                  fight=[('vander', 1), ('warbot', 2)], flag='vander_won',
+                  run=False,
+                  fight_msg='DR. LUCIUS VANDERGEIST turns his chair round, '
+                            'and then has to turn it again, because it '
+                            'went too far.\n\n"So! A bodybuilder, a cat, a '
+                            'shrub, a lightbulb, a nurse and a CONJUROR. '
+                            'All Florida will be young, ladies, and young '
+                            'people will pay ANYTHING!" The wall opens. '
+                            'There is a suit of armour behind it the size '
+                            'of a truck. "I do hope you dressed for '
+                            'this."',
+                  hook='vander_down'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='10d20+100', items=['blaster', 'trauma',
+                                                      'evergreen'],
+                             look='ARMOURY.', trap='blast')),
+        'L': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='6d20+60', items=['powersuit', 'smoothie'],
+                             look='PROTOTYPES: DO NOT PUT ON.')),
+    })
+
+LEVELS = {'hq': HQ, 'city': CITY, 'store': STORE, 'lab1': LAB1,
+          'lab2': LAB2, 'palms': PALMS, 'gator': GATOR, 'lair': LAIR}
+
+# ----------------------------------------------------------- the hooks
+
+VIEW_HQ = picture_view('dottie_face', texture='hq_window')
+
+
+def reward(g, xp, text, fame=0):
+    """Experience for something other than hitting people."""
+    g.award_xp(xp)
+    if fame:
+        g.set_flag('squad_fame', (g.flag('squad_fame') or 0) + fame)
+    g.sound.play('level')
+    each = xp // max(1, len(g.living()))
+    return '%s\n\n(%d experience each%s.)' % (
+        text, each, ', and a little more FAME' if fame else '')
+
+
+def objective(g):
+    """What the Squad should be doing."""
+    if g.st.won:
+        return 'Port Valencia is safe. Enjoy the beach.'
+    if g.flag('vander_won'):
+        return 'Dr. Vandergeist is in custody!'
+    if g.flag('mama_won'):
+        out = 'DR. VANDERGEIST has the chemicals. He is hiding under GATOR ' \
+              'KINGDOM, over the causeway at the east end of town.'
+        if not g.has_item('gearkey'):
+            out += ' The big jaws open with a brass crank. Someone out ' \
+                   'there must know where it went.'
+        return out
+    if g.flag('hilda_won'):
+        if not g.flag('know_palms'):
+            return 'IRON HILDA is in the spare room, south-west of the ' \
+                   'hall. Ask her who sent her: ask about her EMPLOYER.'
+        return 'The people paying for all this live at GOLDEN PALMS, on ' \
+               'Paloma Avenue. They do not care for costumes: go in ' \
+               'ordinary clothes and you may get a long way in.'
+    if g.flag('found_list'):
+        return 'The list says FARWELL LABS, at the east end of Paloma ' \
+               'Avenue. Whoever she is, she will be there tonight.'
+    return 'Somebody smashed up FARWELL DRUGS, on the south-west corner of ' \
+           'town, and left with nothing. Find out who, and what she wanted.'
+
+
+def briefing(g, sq, nxt):
+    if g.flag('vander_won') and not g.st.won:
+        ending(g)
+        return
+    g.tell(objective(g), nxt, title='The Situation', view=picture_view(
+        'dottie_face', texture='hq_map'))
+
+
+def closet(g, sq, nxt):
+    g.push(WardrobeMode(0, title='The costume room', then=nxt))
+
+
+def den(g, sq, nxt):
+    """The Danger Den: spending Character Points."""
+    def pick(i):
+        c = g.party[i]
+        back = (lambda: den(g, sq, nxt))
+        g.push(BuildMode(c, lambda: (g.save(), back()), back))
+    g.ask('The Danger Den',
+          [('%s\t%d CP' % (c.name, R.budget(c) - R.cost(c)), i)
+           for i, c in enumerate(g.party)], pick,
+          'The old racquetball court, with lasers. A heroine can practise '
+          'here until something gives: usually a wall. Who trains?',
+          on_cancel=nxt, view=picture_view('whole_squad', texture='hq_den'))
+
+
+def bunks(g, sq):
+    view = picture_view('dottie_face', texture='hq_bunks')
+
+    def pick(v):
+        if not v:
+            return
+        lines = []
+        for c in g.party:
+            if c.status == 'dead':
+                continue
+            c.status = 'ok'
+            c.sp = c.maxsp
+            c.hp = min(c.maxhp, c.hp + max(8, c.maxhp // 2))
+            c.extra.pop('aided', None)
+            note = R.blunder(g, c)
+            if note:
+                lines.append(note)
+        g.set_flag('rested', (g.flag('rested') or 0) + 1)
+        g.save()
+        g.sound.play('heal')
+        text = 'Morning, gulls, and pancakes. Power Points are back, ' \
+               'bruises are fading, and the game is saved.'
+        down = [c.name for c in g.party if c.status == 'dead']
+        if down:
+            text += '\n\n%s should be in a hospital, not a bunk.' % \
+                ' and '.join(down)
+        for i, l in enumerate(lines):
+            g.say(l, INK_HI)
+        g.tell('\n\n'.join([text] + lines), view=view, title='Good Morning!')
+    n = sum(c.bp for c in g.party)
+    g.ask('The Bunks', [('Sleep until morning', True), ('Not yet', False)],
+          pick, 'Three bunk beds and one blanket worth fighting for.' +
+          ('\n\nBetween you there are %d Blunder Points owing. They tend to '
+           'come due in the night.' % n if n else ''),
+          on_cancel=lambda: None, view=view)
+    return True
+
+
+def boutique(g, sq):
+    """A shop for clothes: a changing room with the stock in it."""
+    view = picture_view(sq['art'], texture=sq['backdrop'])
+
+    def back():
+        boutique(g, sq)
+
+    def sell():
+        seen = sorted(set(g.st.wardrobe), key=lambda i: ITEMS[i]['name'])
+
+        def sold(iid):
+            g.st.wardrobe.remove(iid)
+            g.st.gold += ITEMS[iid]['price'] // 2
+            g.sound.play('coin')
+            sell()
+        if not seen:
+            g.tell('Nothing is hanging up at home to sell.', back, view=view)
+            return
+        g.ask('Sell what?', [('%s\t%d' % (ITEMS[i]['name'],
+                                         ITEMS[i]['price'] // 2), i)
+                             for i in seen], sold, 'Only what nobody has '
+              'on.', on_cancel=back, view=view)
+
+    def pick(v):
+        if v == 'try':
+            g.push(WardrobeMode(0, stock=sq['stock'], title=sq['name'],
+                                then=back))
+        elif v == 'sell':
+            sell()
+    g.sound.play('door')
+    g.ask(sq['name'], [('Try things on', 'try'), ('Sell old things', 'sell'),
+                       ('Leave', 'no')], pick, sq['greeting'] +
+          '\n\nYou have %d dollars.' % g.st.gold, on_cancel=lambda: None,
+          view=view, place=sq['name'])
+    return True
+
+
+STAGES = ['found_list', 'hilda_won', 'mama_won', 'snapper_won',
+          'colossal_won']
+
+
+def courier(g, sq):
+    """The newspaper: an interview for each thing worth one."""
+    view = picture_view(sq['art'], texture=sq['backdrop'])
+    news = [s for s in STAGES if g.flag(s) and not g.flag('news:' + s)]
+
+    def pick(v):
+        if not v:
+            return
+        g.set_flag('news:' + news[0])
+        c = max(g.party, key=lambda c: c.per + R.style(c)[0] * 3)
+        good = g.rng.randint(1, 20) + R.style(c)[0] >= 8
+        pay = 120 if good else 60
+        g.st.gold += pay
+        g.set_flag('squad_fame', (g.flag('squad_fame') or 0) +
+                   (2 if good else 1))
+        g.sound.play('coin')
+        g.tell('%s does the talking. %s\n\nThe Courier pays %d dollars, and '
+               'the Squad is %s.' % (
+                   c.name, 'It makes the front page, with a picture, in '
+                   'colour.' if good else 'It makes page nine, beside the '
+                   'tide tables. "FRANKLY RATHER DULL," says the letters '
+                   'page.', pay, 'a good deal more famous' if good else
+                   'slightly more famous'), view=view, title=sq['name'])
+    g.ask(sq['name'], [('Give an interview', True, bool(news)),
+                       ('Leave', False)], pick,
+          'Bea Marlow has a camera, a hat and a deadline. "Tell me '
+          'something I can print." ' +
+          ('She has her pencil out.' if news else '"Come back when you\'ve '
+           'DONE something, dolls."') + '\n\nFame helps with the Whip.',
+          on_cancel=lambda: None, view=view, place=sq['name'])
+    return True
+
+
+def coat(g, sq, nxt):
+    if g.flag('found_list'):
+        nxt()
+        return
+    g.set_flag('found_list')
+    g.give_party('list')
+    text = reward(g, 1800, 'In the coat pocket: a SHOPPING LIST.\n\n"These '
+                  'are the ingredients that you are to get." Six chemicals '
+                  'with names as long as your arm, and at the very bottom, '
+                  'underlined: FARWELL LABS, PALOMA & EDGEWATER.\n\nLabs. '
+                  'Not drugs. She went to the wrong SHOP.', 1)
+    g.tell(text, nxt, title='A Clue!')
+
+
+def labs_front(g, sq, nxt):
+    if not g.flag('found_list'):
+        g.sound.play('bump')
+        g.tell('FARWELL LABS. CLOSED. A division of Farwell Drugs.\n\nYou '
+               'have no reason to break in. Yet.', nxt)
+        return
+    g.yesno('Farwell Labs, eleven at night. The side door has been taken off '
+            'its hinges and leant politely against the wall. Go in?',
+            lambda: g.change_level('lab1', 6, 10, 0), nxt)
+
+
+def disguised(g):
+    return all(R.civvies(c) for c in g.able())
+
+
+def palms_front(g, sq, nxt):
+    if not g.flag('hilda_won'):
+        g.sound.play('bump')
+        g.tell('GOLDEN PALMS, A MATURE LIVING COMMUNITY. Through the hedge, '
+               'somebody does a handstand.', nxt)
+        return
+    g.set_flag('know_palms')
+    text = 'Golden Palms. Awnings, ferns, and a man in a red jacket.\n\n'
+    text += 'In ordinary clothes you could be anybody\'s nieces.' if \
+        disguised(g) else 'You are not, it has to be said, dressed for a ' \
+        'quiet visit. (In ordinary clothes, with no masks, capes or ' \
+        'gadgets, you would not be noticed.)'
+    g.yesno(text + '\n\nGo in?', lambda: g.change_level('palms', 7, 10, 0),
+            nxt)
+
+
+def mobsters(g, sq, nxt):
+    """Some of the Family: no trouble to anyone who looks like a visitor."""
+    flag = g.sqkey(what=':won')
+    if g.flag(flag):
+        nxt()
+        return
+
+    def won():
+        g.set_flag(flag)
+        nxt()
+    if disguised(g):
+        n = sum(rules.MONSTERS[k]['xp'] * m for k, m in sq['gang'])
+
+        def leave_be():
+            g.set_flag(flag)
+            g.tell(reward(g, n, '"Visiting?" says one. "My grandmother," '
+                          'says Midnight Rose, truthfully, though not of '
+                          'where. They go back to what they were doing.'),
+                   nxt)
+
+        def fight():
+            g.start_combat(list(sq['gang']), on_win=won)
+        g.ask('In Disguise', [('Walk on by', True),
+                              ('Start something', False)],
+              lambda v: leave_be() if v else fight(), sq['look'],
+              on_cancel=leave_be)
+    else:
+        g.tell(sq['look'] + '\n\n"Hey," says one. "It\'s the freaks in the '
+               'TIGHTS."', lambda: g.start_combat(
+                   list(sq['gang']), on_win=won, fled_back=True))
+
+
+def hilda_down(g, sq, nxt):
+    if g.flag('hilda_caught'):
+        nxt()
+        return
+    g.set_flag('hilda_caught')
+    text = reward(g, 2400, 'Iron Hilda sits down, quite slowly, among the '
+                  'bottles. "Enough," she says.\n\nThen the skylight goes, '
+                  'and a steel claw comes down on a cable, takes the '
+                  'SATCHEL off her shoulder, and goes up again into the '
+                  'belly of something black and silent.\n\n"MUCH obliged, '
+                  'ladies!" says a loudspeaker. "DO give my regards to the '
+                  'nineteen-forties!"', 1)
+    g.tell(text, lambda: g.tell(
+        'She watches it go. "That was my employer," says Hilda. "I think I '
+        'am dismissed."\n\nThe police do not have a cell that would hold '
+        'her. Dottie says the spare room is made up.\n\n(She will be at the '
+        'beach house.)', nxt), title='The Claw!')
+
+
+def mama_down(g, sq, nxt):
+    if g.flag('know_gator'):
+        nxt()
+        return
+    g.set_flag('know_gator')
+    g.give_party('ticket')
+    text = reward(g, 2400, 'Mama Bellacosa puts down the tommy gun. Her hand '
+                  'has begun to shake. The hair goes first, grey and then '
+                  'white, like a tide coming in.\n\n"That was the last '
+                  'one," she says. "He said there\'d be more. He has the '
+                  'chemicals, and he don\'t pick up the PHONE."\n\nShe '
+                  'throws something at you. It is a season ticket to GATOR '
+                  'KINGDOM. "So go and ask him in person."', 1)
+    g.tell(text, nxt, title='The Last Capsule')
+
+
+def gator_gate(g, sq, nxt):
+    if not g.flag('know_gator'):
+        g.sound.play('bump')
+        g.tell('The causeway, and a chain-link gate. GATOR KINGDOM: CLOSED '
+               'FOR THE SEASON. Somebody has painted out "SEASON" and '
+               'written "GOOD".', nxt)
+        return
+    g.yesno('Over the causeway to Gator Kingdom?',
+            lambda: g.change_level('gator', 1, 5, 1), nxt)
+
+
+def jaws(g, sq, nxt):
+    if g.flag('jaws_open') or g.has_item('gearkey'):
+        def go():
+            g.set_flag('jaws_open')
+            g.change_level('lair', 2, 11, 0)
+        g.yesno('The crank fits. The great fibreglass jaws grind open on a '
+                'steel stair, going down. Go in?', go, nxt)
+        return
+    g.sound.play('bump')
+    g.tell('THE TUNNEL OF GATORS. The jaws are shut, and made of something '
+           'a good deal harder than fibreglass. Between two teeth is a '
+           'square socket, for a CRANK.', nxt)
+
+
+def vander_down(g, sq, nxt):
+    if g.flag('vander_done'):
+        nxt()
+        return
+    g.set_flag('vander_done')
+    g.tell(reward(g, 3000, 'The armour folds up like a deckchair. Dr. '
+                  'Vandergeist climbs out of the top of it with his hands '
+                  'up and his monocle in the wrong eye.\n\n"This," he says, '
+                  '"was a PILOT SCHEME."\n\nOn the bench behind him is '
+                  'Hilda\'s satchel. Sergeant Ruiz is on his way. Go home, '
+                  'and look at the MAP in the briefing room.', 2), nxt,
+           title='Curtains!')
+
+
+def ending(g):
+    pages = [
+        dict(art='cop_face', title='Old Age, New Tricks', bg='#58b8d8',
+             text='Sergeant Ruiz takes Dr. Vandergeist away in two cars: one '
+                  'for him, and one for the monologue.\n\nFarwell Drugs '
+                  'reopens on Saturday. Darleen signs autographs with her '
+                  'other hand.')]
+    if g.flag('cured'):
+        pages.append(dict(
+            art='mamaold_face', title='Golden Palms', bg='#e0c088',
+            text='Forty pensioners are exactly as old as they ought to be. '
+                 'Mama Bellacosa pleads guilty to everything, loudly, and '
+                 'is let out for an afternoon to dance at her '
+                 'granddaughter\'s wedding. She sits down for the fast '
+                 'ones.'))
+    else:
+        pages.append(dict(
+            art='mamaold_face', title='Golden Palms', bg='#e0c088',
+            text='At Golden Palms the lights stay on all night. The capsules '
+                 'are gone, and the wanting is not. Dr. Okafor says that if '
+                 'she had the FORMULA she might have done something.\n\n'
+                 '(There may be time yet: the story is over, but the '
+                 'town is still there.)'))
+    if g.flag('hilda_reformed'):
+        pages.append(dict(
+            art='hildacell_face', title='Hilda', bg='#9ad0c8',
+            text='On Tuesdays and Fridays a very large woman in an orange '
+                 'jumpsuit, on parole, carries Mrs. Adler\'s shopping. They '
+                 'go slowly. They have fifty-eight years to get through, '
+                 'and not all of it can be forgiven, and they have agreed '
+                 'to start with the farm.'))
+    else:
+        pages.append(dict(
+            art='hildacell_face', title='Hilda', bg='#9ad0c8',
+            text='Hilda stays in the spare room until the army can find the '
+                 'paperwork. She mends the roof. Nobody asked her to. Some '
+                 'evenings an old lady stands at the gate of the beach '
+                 'house for a while, and goes home.'))
+    took = [c.name for c in g.party if c.extra.get('evergreen', 0) >= 2]
+    if took:
+        pages.append(dict(
+            art='doctor_face', title='A Word of Advice', bg='#d0dce0',
+            text='"One capsule I can overlook," says Dr. Reyes. "%s, you and '
+                 'I are going to have a talk, and some soup, and a very '
+                 'dull fortnight."' % ' and '.join(took)))
+    best = max(g.party, key=lambda c: R.style(c)[0])
+    pages.append(dict(
+        art='whole_squad', title='The Sunshine Squad', bg='#f0a838',
+        text='The Courier prints the picture over four columns. Madame '
+             'Odette cuts it out and writes on it, in red, "%s: YES."\n\n'
+             'The roof still leaks. The radio crackles.\n\nYou may go on '
+             'playing as long as you like. Thank you for reading issue '
+             '#1!' % best.name))
+    g.victory(pages)
+
+
+# --------------------------------------------- powers outside a fight
+
+FIELD = ('heal', 'aid', 'xray', 'read', 'phase', 'places')
+
+
+def field_powers(g):
+    """Who can use what, here and now."""
+    out = []
+    for i, c in enumerate(g.party):
+        if not c.able:
+            continue
+        for p in FIELD:
+            if not lv(c, p) or (p == 'aid' and c.extra.get('aided')):
+                continue
+            out.append((i, p, {'heal': 1 if lv(c, 'heal') >= 3 else 2,
+                               'aid': 0, 'xray': 5, 'read': 2, 'phase': 20,
+                               'places': 30}[p]))
+    return out
+
+
+def cast_menu(g):
+    opts = [('%s: %s\t%d' % (g.party[i].name, R.P[p]['name'], pp), (i, p, pp),
+             g.party[i].sp >= pp) for i, p, pp in field_powers(g)]
+    if not opts:
+        g.say(w('none_cast'))
+        return
+    g.ask(w('who_casts'), opts, lambda v: use_power(g, *v),
+          on_cancel=lambda: None)
+
+
+def use_power(g, i, p, pp):
+    c = g.party[i]
+    if p == 'heal':
+        def heal(j):
+            t = g.party[j]
+            if t.status == 'dead':
+                if lv(c, 'heal') < 2:
+                    g.say('%s is past what %s can do.' % (t.name, c.name))
+                    return
+                t.status, t.hp = 'ok', 0
+            n = min(t.maxhp - t.hp, c.sp // pp)
+            if n <= 0:
+                g.say('%s needs no healing.' % t.name)
+                return
+            t.hp += n
+            if t.status in ('asleep', 'poisoned'):
+                t.status = 'ok'
+            c.sp -= n * pp
+            g.sound.play('heal')
+            g.flash('#70ff90', 0.3)
+            g.say('%s heals %s of %d HTK.' % (c.name, 'herself' if t is c
+                                              else t.name, n))
+            cast_menu(g)
+        g.ask('Heal whom?', [('%s\t%d/%d' % (t.name, t.hp, t.maxhp), j,
+                              t.hp < t.maxhp)
+                             for j, t in enumerate(g.party)] +
+              [('Nobody', None)],
+              lambda j: heal(j) if j is not None else None,
+              on_cancel=lambda: None, roster_sel=i)
+        return
+    if p == 'aid':
+        c.extra['aided'] = True
+        extra = sum(it.get('aid', 0) for it in R.worn(c))
+        for t in g.party:
+            if t.alive:
+                t.hp = min(t.maxhp, t.hp + roll('%dd6' % (2 + extra), g.rng))
+                if t.status == 'poisoned':
+                    t.status = 'ok'
+        g.sound.play('heal')
+        g.say('%s goes round with the iodine. (Again after the next fight.)'
+              % c.name)
+        return
+    if p == 'read':
+        sq = g.active(g.level.sq(*g.ahead(1)))
+        mind = (sq.get('talk') or {}).get('mind')
+        if not mind:
+            g.say('There is nobody in front of you to read.')
+            return
+        c.sp -= pp
+        g.sound.play('spell')
+        g.flash('#d070ff', 0.3)
+        g.tell('%s listens, politely, to what is not being said.\n\n"%s"'
+               % (c.name, mind), title=sq['talk'].get('name', ''),
+               view=scene_with(sq['talk'].get('art', 'unknown')))
+        return
+    if p == 'phase':
+        phase(g, c, pp)
+        return
+    c.sp -= pp
+    g.sound.play('magic')
+    if p == 'xray':
+        g.flash('#80e0ff', 0.3)
+        g.locate_quietly = True
+        st, L = g.st, g.level
+        seen = st.seen.setdefault(st.level, set())
+        for y in range(st.y - 5, st.y + 6):
+            for x in range(st.x - 5, st.x + 6):
+                if 0 <= x < L.w and 0 <= y < L.h:
+                    seen.add(y * L.w + x)
+                    if L.sq(x, y).get('secret'):
+                        g.set_flag(g.sqkey(x, y, ':found'))
+        g.say('%s looks through the walls. The rooms nearby are on your map.'
+              % c.name)
+    elif p == 'places':
+        g.flash('#ffffff', 0.4)
+        g.say('The world turns inside out, and smells of pancakes.')
+        g.change_level(*START)
+
+
+def phase(g, c, pp):
+    """The whole party through a wall, if there's another side."""
+    L = g.level
+    x, y = g.ahead(1)
+    bx, by = g.ahead(2)
+    sq = L.sq(x, y)
+    if not sq.get('solid') or L.outdoor or sq.get('nopick') or \
+            sq.get('goto') or sq.get('hook') or \
+            not (0 < x < L.w - 1 and 0 < y < L.h - 1) or \
+            L.sq(bx, by).get('solid') or L.sq(bx, by).get('block'):
+        g.say('There is no way through there.')
+        return
+    c.sp -= pp
+    g.sound.play('spell')
+    g.say('Holding hands, the Squad walks through the wall.')
+    g.move_to(bx, by, quiet=True)
+
+
+def locked_door(g, x, y, sq, d):
+    """A lock: the key, a light touch, or Columbia."""
+    key = sq.get('key', '')
+    if key and g.has_item(key):
+        g.set_flag(g.sqkey(x, y, ':open'))
+        g.say('You open it with the %s.' % g.item_name(key))
+        g.pass_through(x, y, d)
+        return True
+    text = sq.get('locked_msg', 'The door is locked.')
+    if sq.get('nopick'):
+        g.sound.play('bump')
+        g.tell(text)
+        return True
+    opts = []
+    sneak = max((c for c in g.able() if lv(c, 'alarms')),
+                key=lambda c: c.dx + c.level * 4, default=None)
+    strong = max(g.able(), key=lambda c: c.st, default=None)
+    if sneak:
+        opts.append(('%s works on the lock' % sneak.name, 'pick'))
+    if strong:
+        opts.append(('%s opens it, the other way' % strong.name, 'force'))
+    opts.append(('Leave it', 'leave'))
+
+    def opened():
+        g.set_flag(g.sqkey(x, y, ':open'))
+        g.pass_through(x, y, d)
+
+    def alarm(say):
+        g.say(say)
+        gang = sq.get('alarm')
+        if gang and not g.flag(g.sqkey(x, y, ':alarm')):
+            g.set_flag(g.sqkey(x, y, ':alarm'))
+            g.sound.play('trap')
+            g.tell(say + '\n\nAn alarm goes off, and company comes.',
+                   lambda: g.start_combat(list(gang)))
+            return True
+        return False
+
+    def pick(v):
+        if v == 'pick':
+            if g.rng.randint(1, 100) <= 45 + sneak.dx + sneak.level * 5:
+                g.say('%s has it open in a moment, and the alarm never '
+                      'knows.' % sneak.name)
+                opened()
+            else:
+                alarm('"Ah," says %s.' % sneak.name)
+        elif v == 'force':
+            if strong.st >= 31:
+                g.set_flag(g.sqkey(x, y, ':open'))
+                if not alarm('%s hands you the door.' % strong.name):
+                    g.pass_through(x, y, d)
+            else:
+                g.say('%s bruises a shoulder on it.' % strong.name)
+                g.sound.play('bump')
+    g.ask('A Locked Door', opts, pick, text, on_cancel=lambda: None)
+    return True
+
+
+def search(g):
+    L = g.level
+    sure = any(lv(c, 'sleuth') or lv(c, 'xray') for c in g.able())
+    found = False
+    for rel in (0, 1, 3):
+        x, y = g.ahead(1, rel)
+        if L.sq(x, y).get('secret') and \
+                not g.flag(g.sqkey(x, y, ':found')) and \
+                (sure or g.rng.randint(1, 100) <= 45):
+            g.set_flag(g.sqkey(x, y, ':found'))
+            found = True
+    if found:
+        g.sound.play('magic')
+        g.say('A hidden door!', INK_HI)
+    else:
+        g.say('You look behind everything, and find dust.')
+
+
+def step(g):
+    """Catching their breath: Power Points come back on the move."""
+    for c in g.party:
+        if not c.alive:
+            continue
+        c.sp = min(c.maxsp, c.sp + max(1, c.maxsp // 80))
+        if lv(c, 'regen') and g.st.steps % 2 == 0:
+            c.hp = min(c.maxhp, c.hp + lv(c, 'regen'))
+        c.extra['sight'] = 4.5 if lv(c, 'dark') else 0
+
+
+def use_item(g, ci, pi):
+    """The things the engine doesn't know how to use."""
+    c = g.party[ci]
+    it = ITEMS[c.pack[pi]]
+    if it.get('use') not in ('points', 'salts', 'evergreen', 'heal'):
+        return False
+    if not c.able:
+        g.say('%s is in no state to.' % c.name)
+        return True
+    iid = c.pack[pi]
+
+    def on(j):
+        if iid in c.pack:
+            g.sound.play('heal')
+            g.say(use_on(g, c, g.party[j], iid))
+    if it['use'] in ('heal', 'salts'):
+        g.ask('Use the %s on whom?' % it['name'],
+              [('%s\t%d/%d' % (t.name, t.hp, t.maxhp), j)
+               for j, t in enumerate(g.party)], on, on_cancel=lambda: None)
+    else:
+        on(ci)
+    return True
+
+
+def wipe(g):
+    """Everyone down: they wake up in Mercy General."""
+    lost = g.st.gold // 4
+    g.st.gold -= lost
+    for c in g.party:
+        c.status = 'ok'
+        c.hp = max(1, c.maxhp // 2)
+        c.sp = c.maxsp
+    g.change_level('city', 15, 8, 2)
+    g.tell('You wake in a row of beds at MERCY GENERAL. "Six of you," says '
+           'Dr. Reyes. "One bus."\n\nThe bill comes to %d dollars. Whoever '
+           'it was got away, this time.' % lost, title='Meanwhile...',
+           view=picture_view('doctor_face', texture='lab_wall'))
+
+
+def sheet(g, c):
+    """A heroine's sheet."""
+    score, _ = R.style(c)
+    d, plus = R.punch_dice(c)
+    stats = [(name, str(getattr(c, k))) for k, name in R.STATS]
+    wp = R.weapon(c)
+    info = [('HTK', '%d/%d' % (c.hp, c.maxhp)),
+            ('Power Points', '%d/%d' % (c.sp, c.maxsp)),
+            ('Punch', wp['shot'] + ' (gun)' if wp and wp.get('range') else
+             R.dice(d, plus)),
+            ('Off every blow', str(R.inv(c))),
+            ('Hittability', str(R.hittability(c))),
+            ('Style', str(score)),
+            ('Fame', str(R.fame(c, g))),
+            ('Blunder Points', '%d/%d' % (c.bp, R.MAX_BP))]
+    left = R.budget(c) - R.cost(c)
+    if left >= 10:
+        info.append(('To spend', '%d CP' % left))
+
+    def rows(skill):
+        out = []
+        for p in R.P:
+            if R.P[p]['skill'] != skill or not lv(c, p):
+                continue
+            n, unit = lv(c, p), R.P[p]['unit']
+            out.append((R.P[p]['name'], '%d%s' % (n, unit) if unit else
+                        R.ROMAN[n] if p == 'heal' else ''))
+        return out
+    sections = [('Powers', rows(False)), ('Skills', rows(True))]
+    return dict(stats=stats, info=info,
+                sections=[s for s in sections if s[1]])
+
+
+HOOKS = {
+    'den': den, 'closet': closet, 'briefing': briefing, 'coat': coat,
+    'shop:bunks': bunks, 'shop:boutique': boutique, 'shop:courier': courier,
+    'labs_front': labs_front, 'palms_front': palms_front,
+    'gator_gate': gator_gate, 'jaws': jaws, 'mobsters': mobsters,
+    'hilda_down': hilda_down, 'mama_down': mama_down,
+    'vander_down': vander_down, 'cast_menu': cast_menu,
+    'locked_door': locked_door, 'search': search, 'step': step,
+    'use_item': use_item, 'wipe': wipe, 'sheet': sheet, 'create': create,
+    'roster_ac': lambda c: str(R.inv(c)),
+}
+
+
+if __name__ == '__main__':
+    blobber.run(sys.modules[__name__])

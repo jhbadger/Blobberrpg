@@ -10,6 +10,7 @@ the temple and inn).
 from .game import (INK_DIM, INK_HI, TextInput)
 from .modes import picture_view
 from . import rules
+from . import wardrobe
 from .rules import (Character, ITEMS, RACES, CLASSES, STATS, STAT_NAMES,
                     can_use, xp_for, PACK, MAX_LEVEL)
 from .words import w
@@ -207,6 +208,14 @@ def buy(g, sq, stock, back, view, name, sel=0):
             buy(g, sq, stock, back, view, name, stock.index(iid))
             return
 
+        if wardrobe.is_clothes(g, iid):
+            g.st.gold -= it['price']
+            g.give_party(iid)
+            g.sound.play('coin')
+            g.say('You buy the %s.' % it['name'])
+            buy(g, sq, stock, back, view, name, stock.index(iid))
+            return
+
         def who(j):
             c = g.party[j]
             if len(c.pack) >= PACK:
@@ -230,8 +239,8 @@ def buy(g, sq, stock, back, view, name, sel=0):
 
         mark = []
         for c in g.party:
-            ok = can_use(c.cls, it) or it['kind'] not in (
-                'weapon', 'armor', 'shield', 'helm', 'gloves', 'ring')
+            ok = can_use(c.cls, it) or it['kind'] not in \
+                rules.SLOT_OF
             mark.append(('%s%s' % (c.name, '' if ok else ' (can\'t use)'),
                          g.party.index(c), True))
         from .modes import describe

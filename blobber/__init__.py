@@ -258,6 +258,8 @@ def selftest(gdef):
         t = L.spec.get('music')
         if t and t not in g.tunes:
             problems.append('%s: no tune %r' % (lid, t))
+    from .wardrobe import check as check_wardrobe
+    problems += check_wardrobe(gdef)
     for n in art.names():
         art.get(n)
     for n in textures.names():
@@ -266,6 +268,12 @@ def selftest(gdef):
     for lid, L in g.levels.items():
         g.st.level = lid
         g.render()
+    if getattr(gdef, 'WARDROBE', None):
+        from .wardrobe import WardrobeMode
+        for i in range(len(g.party)):
+            g.push(WardrobeMode(i))
+            g.render()
+            g.key('esc')
     # a few rounds of a fight
     from .combat import CombatMode
     g.st.level = gdef.START[0]

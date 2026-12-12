@@ -37,8 +37,8 @@ def get(name):
         p = Painter(w, h, seed=hash(name) & 0xffff)
         p.glow.update({'eyered', 'eyegold', 'eyecyan', 'eyegreen', 'flame',
                        'ember', 'violetglow', 'greenflame'})
-        fn(p)
-        img = _CACHE[name] = p.image()
+        # (a picture may make its own Image, from a doll, say, and return it)
+        img = _CACHE[name] = fn(p) or p.image()
     return img
 
 

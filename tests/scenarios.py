@@ -546,6 +546,264 @@ def hush_rules(t, gd):
     t.assertEqual(p.hp, p.maxhp)
 
 
+# ----------------------------------------------------- The Sunshine Squad
+
+def sun_go(g, lid, ch, d=0):
+    """Deal with a square as if walked onto, or bumped if it's solid."""
+    x, y = g.levels[lid].find(ch)
+    dx, dy = [(0, -1), (1, 0), (0, 1), (-1, 0)][d]
+    if g.st.level != lid:
+        g.change_level(lid, x - dx, y - dy, d)
+    g.modes = g.modes[:1]
+    g.st.x, g.st.y, g.st.facing = x - dx, y - dy, d
+    g.walk(0)
+
+
+def sun_strong(gd):
+    g = util.new_game(gd, strong=True)
+    for c in g.party:
+        c.st, c.pow['inv'] = 200, 60
+        c.sp = c.maxsp = 2000
+    return g
+
+
+def sun_wear(g, names):
+    """Put on ordinary clothes, through the dressing room."""
+    from blobber.wardrobe import WardrobeMode
+    for i, suit in enumerate(names):
+        m = WardrobeMode(i)
+        g.push(m)
+        g.key('x')                              # strip
+        m.trial.equip['suit'] = suit
+        g.key('enter')
+        g.modes = g.modes[:1]
+
+
+def sun_ending(t, gd):
+    g = sun_strong(gd)
+    t.assertIn('FARWELL DRUGS', gd.objective(g))
+    sun_go(g, 'city', 'L')                      # no reason to break in yet
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.level, 'city')
+    sun_go(g, 'store', 'e', 3)                  # the coat, and its owners
+    util.fight_out(g)
+    t.assertTrue(g.has_item('list'))
+    sun_go(g, 'city', 'L')
+    g.key('1')
+    t.assertEqual(g.st.level, 'lab1')
+    sun_go(g, 'lab1', 's', 3)
+    util.fight_out(g)
+    t.assertTrue(g.has_item('wingpass'))
+    sun_go(g, 'lab1', '=', 1)
+    t.assertEqual((g.st.x, g.st.y), (15, 9))    # the pass opened it
+    sun_go(g, 'lab2', 'H', 1)
+    util.fight_out(g)
+    t.assertTrue(g.flag('hilda_caught'))
+    sun_go(g, 'city', 'P')
+    g.key('1')
+    t.assertEqual(g.st.level, 'palms')
+    sun_go(g, 'palms', 'M', 1)
+    util.fight_out(g)
+    t.assertTrue(g.flag('know_gator'))
+    sun_go(g, 'city', 'G', 1)
+    g.key('1')
+    t.assertEqual(g.st.level, 'gator')
+    sun_go(g, 'gator', 'J', 2)                  # shut, without the crank
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.level, 'gator')
+    sun_go(g, 'gator', 'z', 1)
+    util.fight_out(g)
+    t.assertTrue(g.has_item('gearkey'))
+    sun_go(g, 'gator', 'J', 2)
+    g.key('1')
+    t.assertEqual(g.st.level, 'lair')
+    sun_go(g, 'lair', '=', 1)                   # wants its keycard
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.x, 13)
+    for ch, d in (('A', 3), ('C', 1), ('k', 1), ('=', 1), ('V', 0)):
+        sun_go(g, 'lair', ch, d)
+        if util.in_combat(g) or len(g.modes) > 1:
+            util.fight_out(g)
+    t.assertTrue(g.flag('dups_won') and g.flag('colossal_won'))
+    t.assertTrue(g.flag('vander_won'))
+    t.assertFalse(g.st.won)
+    sun_go(g, 'hq', 'M')
+    t.assertTrue(g.st.won)
+
+
+def sun_side(t, gd):
+    """Hilda's old friend, and the cure for Golden Palms."""
+    g = util.new_game(gd)
+    lotte, hilda = npc(g, 'store', 'g'), npc(g, 'hq', 'J')
+    answer(g, lotte, 'lotte')
+    t.assertFalse(g.has_item('photo'))
+    g.set_flag('hilda_caught')
+    answer(g, lotte, 'lotte')
+    t.assertTrue(g.has_item('photo'))
+    t.assertIn('Lotte Adler', answer(g, hilda, 'photo'))
+    t.assertTrue(g.flag('hilda_reformed'))
+    okafor, mama = npc(g, 'lab2', 'f'), npc(g, 'palms', 'q')
+    g.give_party('formula')
+    answer(g, okafor, 'formula')
+    t.assertTrue(g.has_item('antidote'))
+    gold = g.st.gold
+    answer(g, mama, 'antidote')
+    t.assertTrue(g.flag('cured'))
+    t.assertEqual(g.st.gold, gold + 1000)
+
+
+def sun_disguise(t, gd):
+    """Nobody at Golden Palms troubles heroines in ordinary clothes."""
+    g = util.new_game(gd)
+    sun_go(g, 'palms', 'g', 1)
+    t.assertFalse(gd.disguised(g))
+    g.key('enter')
+    t.assertTrue(util.in_combat(g))
+    g = util.new_game(gd)
+    sun_wear(g, ['tee', 'tee', 'sundress', 'trench', 'business'])
+    t.assertFalse(gd.disguised(g))              # all but one
+    g.st.wardrobe.append('gown')
+    sun_wear(g, ['tee', 'tee', 'sundress', 'trench', 'business', 'gown'])
+    t.assertTrue(gd.disguised(g))
+    sun_go(g, 'palms', 'g', 1)
+    g.key('1')
+    g.modes = g.modes[:1]
+    t.assertFalse(util.in_combat(g))
+    t.assertGreater(g.party[0].xp, 0)
+    sun_go(g, 'palms', 'g', 1)                  # and they stay that way
+    t.assertEqual(len(g.modes), 1)
+
+
+def sun_wardrobe(t, gd):
+    """Trying on, buying, dyeing, outfits, and saving it all."""
+    import collections
+    from blobber.wardrobe import WardrobeMode
+    g = util.new_game(gd)
+    c = g.party[3]                              # Kilowatt
+
+    def clothes():
+        return collections.Counter(
+            g.st.wardrobe + [i for o in g.party
+                             for i in o.equip.values() if i])
+    had = clothes()
+    stock = gd.CITY['legend']['R']['stock']
+    inv, gold = gd.R.inv(c), g.st.gold
+
+    def shop():
+        m = WardrobeMode(3, stock=stock)
+        g.push(m)
+        g.frame()
+        m.trial.equip['suit'] = 'kevlar'
+        return m
+    shop()
+    g.key('enter')                              # can't afford it
+    t.assertNotEqual(c.equip['suit'], 'kevlar')
+    g.modes = g.modes[:1]
+    g.st.gold = 1000
+    shop()
+    g.key('esc')                                # or thinks better of it
+    t.assertEqual((g.st.gold, clothes()), (1000, had))
+    shop()
+    g.key('c')                                  # in another colour
+    g.key('enter')
+    t.assertEqual(c.equip['suit'], 'kevlar')
+    t.assertEqual(g.st.gold, 1000 - gd.ITEMS['kevlar']['price'])
+    t.assertEqual(clothes(), had + collections.Counter(['kevlar']))
+    t.assertGreater(gd.R.inv(c), inv)
+    t.assertIn('kevlar', c.dyes)
+    t.assertTrue(g.save())
+    look, dyes, wardrobe = c.look, c.dyes, list(g.st.wardrobe)
+    c.look, c.dyes, g.st.wardrobe = {}, {}, []
+    t.assertTrue(g.load())
+    c = g.party[3]
+    t.assertEqual((c.look, c.dyes, g.st.wardrobe), (look, dyes, wardrobe))
+
+
+def sun_rules(t, gd):
+    R = gd.R
+    g = util.new_game(gd)
+    for c in g.party:
+        t.assertLessEqual(R.cost(c), R.budget(c), c.name)
+        t.assertGreaterEqual(R.style(c)[0], 5, c.name)
+    # blows take armour, then Power Points, then Hits To Kill
+    c = g.party[0]
+    hp, sp, inv = c.hp, c.sp, R.inv(c)
+    t.assertFalse(c.take(inv + 12))
+    t.assertEqual((c.hp, c.sp), (hp, sp - 12))
+    c.sp = 5
+    c.take(inv + 12)
+    t.assertEqual((c.hp, c.sp), (hp - 7, 0))
+    # points can be spent, but never overspent
+    from sunshine_build import BuildMode
+    done = []
+    m = BuildMode(c, lambda: done.append(1), lambda: None)
+    g.push(m)
+    for _ in range(40):
+        g.key('.')
+    t.assertGreaterEqual(m.points(), 0)
+    g.key('enter')
+    t.assertEqual(done, [1])
+    t.assertLessEqual(R.cost(c), R.budget(c))
+    # everyone down is a hospital bill, not the end
+    g.st.gold = 400
+    for c in g.party:
+        c.hp, c.status = 0, 'dead'
+    gd.wipe(g)
+    t.assertEqual(g.st.gold, 300)
+    t.assertTrue(all(c.able for c in g.party))
+
+
+def sun_recruit(t, gd):
+    """A new heroine of every origin and kind fits her points."""
+    R = gd.R
+    from blobber.rules import Character
+    g = util.new_game(gd)
+    for origin in R.ORIGINS:
+        for kind in R.KINDS:
+            c = Character.roll_new('Test', origin, kind, g.rng)
+            t.assertGreater(c.maxhp, 0)
+    g.party.pop()
+    back = []
+    gd.create(g, lambda: back.append(1), None, 'The Squad')
+    for ch in 'zed':
+        g.key(ch)
+    for _ in range(4):                          # name, origin, kind, points
+        g.frame()
+        g.key('enter')
+    t.assertEqual(g.party[-1].name.lower(), 'zed')
+    t.assertLessEqual(R.cost(g.party[-1]), R.budget(g.party[-1]))
+    g.frame()
+    g.key('enter')                              # and what she wears
+    t.assertEqual(back, [1])
+    t.assertTrue(g.party[-1].equip.get('suit'))
+
+
+def sun_powers(t, gd):
+    """Every power and manoeuvre, in a fight."""
+    from sunshine_combat import BabesCombat
+    R = gd.R
+    g = util.new_game(gd)
+    for p in R.P:
+        for gang in ([('goon', 3)], [('warbot', 1)]):
+            g.start_combat(gang)
+            m = next(x for x in g.modes if isinstance(x, BabesCombat))
+            c = g.party[0]
+            c.pow[p], c.sp, c.maxsp, c.hp = 1, 500, 500, c.maxhp
+            c.status = 'ok'
+            if p in m.powers(c) and p != 'costume':
+                m.orders = {0: ('power', p, 0)}
+                for _ in range(2):
+                    if any(grp.alive for grp in m.groups):
+                        t.assertTrue(m.simulate(g), p)
+            g.modes = g.modes[:1]
+    for what in ('punch', 'hay', 'trip', 'tap', 'whip'):
+        g.start_combat([('goon', 3)])
+        m = next(x for x in g.modes if isinstance(x, BabesCombat))
+        m.orders = {0: (what, 0)}
+        t.assertTrue(m.simulate(g), what)
+        g.modes = g.modes[:1]
+
+
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
                    ("Nim's cage", ashen_prisoner)],
@@ -571,6 +829,13 @@ SCENARIOS = {
                  ('the standing stones', hush_stones),
                  ('the heart of the Hush', hush_mist),
                  ('the Hush and growing', hush_rules)],
+    'sunshine': [('the ending', sun_ending),
+                 ('old friends and the cure', sun_side),
+                 ('in disguise', sun_disguise),
+                 ('the wardrobe', sun_wardrobe),
+                 ('points, blows and bills', sun_rules),
+                 ('a new recruit', sun_recruit),
+                 ('every power', sun_powers)],
 }
 
 

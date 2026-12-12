@@ -4,7 +4,7 @@ import unittest
 
 import util  # noqa: F401  (puts the repository on the path)
 
-from blobber import font, words, layout
+from blobber import doll, font, words, layout
 from blobber.gfx import Surface, Image
 from blobber.rules import roll, add_bonus, dice_max
 from blobber.view import View, Look
@@ -73,6 +73,27 @@ class Drawing(unittest.TestCase):
         v.render(s, 0, 0, look, 3.0)
         self.assertEqual(before, bytes(s.buf))
         self.assertNotEqual(set(before), {0})
+
+
+class Doll(unittest.TestCase):
+    def test_every_build_and_hairdo(self):
+        seen = set()
+        for build in doll.BUILDS:
+            fig = doll.Figure(build)
+            for hairdo in doll.HAIRDOS:
+                look = dict(build=build, hairdo=hairdo, skin='#c08060',
+                            hair='#402010', eyes='#3868d0')
+                rows = doll.compose(doll.figure_layers(look, fig))
+                self.assertEqual((len(rows[0]), len(rows)),
+                                 (doll.DW, doll.DH))
+                seen.add(str(rows))
+        self.assertEqual(len(seen), len(doll.BUILDS) * len(doll.HAIRDOS))
+
+    def test_scales(self):
+        rows = doll.compose(doll.figure_layers({}, doll.Figure('petite')))
+        for k in doll.SCALES:
+            img = doll.image(rows, k)
+            self.assertEqual((img.w, img.h), (doll.DW * k, doll.DH * k))
 
 
 class Layout(unittest.TestCase):

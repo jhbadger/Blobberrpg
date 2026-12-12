@@ -8,9 +8,11 @@ from .gfx import rgb, mix
 from . import font
 from . import art
 from .words import w
-from .rules import (ITEMS, SPELLS, SLOTS, SLOT_OF, STAT_NAMES, STATS, xp_for,
+from . import rules
+from .rules import (ITEMS, SPELLS, SLOT_OF, STAT_NAMES, STATS, xp_for,
                     bonus, add_bonus, can_use, PACK)
 from .world import DIRS
+from . import wardrobe
 
 HELP = """Walk: arrow keys or W A S D (Q and E step sideways).
 Enter or Space: deal with what's in front of you (doors, shops, people)
@@ -436,18 +438,20 @@ class SheetMode(Mode):
         self.i = i
         self.sel = 0
         self.rows = []
+        self.dolled = False
 
     @property
     def roster_sel(self):
         return self.i
 
     def entries(self, c):
-        out = [('equip', s) for s in SLOTS]
+        out = [] if self.dolled else [('equip', s) for s in rules.SLOTS]
         out += [('pack', j) for j in range(len(c.pack))]
         return out
 
     def draw(self, g, s):
         c = g.party[self.i]
+        self.dolled = bool(wardrobe.spec(g))
         x0, y0, ww, hh = 8, 8, 624, 266
         s.rect(x0, y0, ww, hh, rgb('#1e1a16'))
         s.bevel(x0, y0, ww, hh, rgb('#8a7a5a'), rgb('#0a0806'), 2)
@@ -468,7 +472,10 @@ class SheetMode(Mode):
             self.draw_custom(g, s, c, g.hooks['sheet'](g, c), x, y, x0, y0)
         else:
             self.draw_stock(g, s, c, x, y, x0, y0)
-        self.draw_items(g, s, c, x0, y0, ww, hh)
+        if self.dolled:
+            self.draw_worn(g, s, c, x0, y0, ww, hh)
+        else:
+            self.draw_items(g, s, c, x0, y0, ww, hh)
 
     def draw_custom(self, g, s, c, sheet, x, y, x0, y0):
         """A game's own sheet: 'stats' and 'info', [(label, value)] down
@@ -548,6 +555,45 @@ class SheetMode(Mode):
                 s.text(sx, y, TRAITS.get(t, {}).get('name', t), txt)
                 y += font.LINE
 
+    def draw_worn(self, g, s, c, x0, y0, ww, hh):
+        """The right half of the sheet in a game with a paper doll: how
+        they look, what they have on and what they carry."""
+        gold = rgb('#ffd860')
+        txt = rgb('#e8dcc0')
+        dim = rgb('#9a8e78')
+        wardrobe.draw_doll(g, s, c, x0 + ww - 144, y0 + 10)
+        ex = x0 + 336
+        y = y0 + 12
+        s.text(ex, y, 'Wearing', gold)
+        y += font.LINE + 2
+        for slot, label in wardrobe.spec(g)['slots']:
+            iid = c.equip.get(slot)
+            if iid:
+                s.text(ex, y, font.fit(ITEMS[iid]['name'], 138), txt)
+                y += font.LINE
+        y += 6
+        s.text(ex, y, 'Pack (%d/%d)' % (len(c.pack), PACK), gold)
+        y += font.LINE + 2
+        self.sel = max(0, min(self.sel, len(c.pack) - 1))
+        self.rows = []
+        for n, iid in enumerate(c.pack):
+            if n == self.sel:
+                s.rect(ex - 4, y - 1, 142, font.LINE, rgb('#4a3c26'))
+            s.text(ex, y, font.fit(ITEMS[iid]['name'], 138), txt)
+            self.rows.append((n, y))
+            y += font.LINE
+        if c.pack:
+            for line in font.wrap(describe(ITEMS[c.pack[self.sel]]), 138)[
+                    :max(0, (y0 + hh - 24 - y - 4) // font.LINE)]:
+                s.text(ex, y + 4, line, dim)
+                y += font.LINE
+        self.btns = draw_buttons(s, [('Use', 'enter'), ('Costume', 'c'),
+                                     ('Trade', 't'), ('Drop', 'x'),
+                                     (font.LEFT + ' Prev', 'left'),
+                                     ('Next ' + font.RIGHT, 'right'),
+                                     ('Back', 'esc')],
+                                 x0 + 12, y0 + hh - 20, ww - 24)
+
     def draw_items(self, g, s, c, x0, y0, ww, hh):
         gold = rgb('#ffd860')
         txt = rgb('#e8dcc0')
@@ -575,8 +621,7 @@ class SheetMode(Mode):
             else:
                 iid = c.pack[v]
                 it = ITEMS[iid]
-                ok = can_use(c.cls, it) or it['kind'] not in (
-                    'weapon', 'armor', 'shield', 'helm', 'gloves', 'ring')
+                ok = can_use(c.cls, it) or it['kind'] not in SLOT_OF
                 s.text(ex, y, it['name'], txt if ok else rgb('#c07060'))
             self.rows.append((n, y))
             y += font.LINE
@@ -590,8 +635,7 @@ class SheetMode(Mode):
         if iid:
             it = ITEMS[iid]
             desc = describe(it)
-            if not can_use(c.cls, it) and it['kind'] in (
-                    'weapon', 'armor', 'shield', 'helm', 'gloves', 'ring'):
+            if not can_use(c.cls, it) and it['kind'] in SLOT_OF:
                 desc += '  (%s cannot use this)' % c.cls
             s.text(ex - 4, y - 14, desc[:52], dim)
         self.btns = draw_buttons(s, [('Use / Wear', 'enter'),
@@ -603,10 +647,17 @@ class SheetMode(Mode):
 
     def key(self, g, k):
         c = g.party[self.i]
+        self.dolled = bool(wardrobe.spec(g))
         ents = self.entries(c)
         self.sel = max(0, min(self.sel, len(ents) - 1))
         if k == 'esc':
             g.pop(self)
+            return
+        if self.dolled and k == 'c':
+            g.push(wardrobe.WardrobeMode(self.i))
+            return
+        if not ents and k in ('up', 'w', 'down', 's', 'enter', 'space', 'e',
+                              'u', 'x', 't'):
             return
         if k in ('up', 'w'):
             self.sel = (self.sel - 1) % len(ents)
@@ -642,7 +693,7 @@ class SheetMode(Mode):
                     g.use_item(self.i, v)
                 else:
                     g.say('%s looks at the %s.' % (c.name, it['name']))
-        elif k == 'd':
+        elif k == 'x' or (k == 'd' and not self.dolled):
             kind, v = ents[self.sel]
             if kind == 'pack':
                 iid = c.pack[v]
@@ -693,7 +744,7 @@ class SheetMode(Mode):
 
 def describe(it):
     k = it['kind']
-    if k == 'weapon':
+    if k == 'weapon' and it.get('dmg'):
         d = 'Weapon, %s damage' % it['dmg']
         if it.get('hit'):
             d += ', %+d to hit' % it['hit']

@@ -76,6 +76,7 @@ DEFAULTS = {
     'is_poisoned':  '%s is poisoned!',
     'is_paralyzed': '%s is paralyzed!',
     'poison_kills': '%s succumbs to poison!',
+    'is_killed':    '%s is killed!',
     'drained':      '%s feels a level of life drain away!',
     'is_cured':     '%s is cured.',
     'rad_hurt':     'Radiation burns %s for %d.',

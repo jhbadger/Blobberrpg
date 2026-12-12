@@ -7,9 +7,10 @@ beside it and the party's roster below. It's written in Python and Tk
 with nothing to install. Everything is drawn in code, sound and music
 included, so there are no image or sound files.
 
-There are five games so far: a sword-and-sorcery dungeon crawl, a
+There are six games so far: a sword-and-sorcery dungeon crawl, a
 far-future boarding action, a trek across a post-apocalyptic wasteland,
-a gentle quest for six young ponies, and its harder sequel:
+a gentle quest for six young ponies, its harder sequel, and a comic-book
+caper with six costumed heroines:
 
 ```bash
 ./ashencrypt
@@ -29,6 +30,10 @@ a gentle quest for six young ponies, and its harder sequel:
 
 ```bash
 ./greyhush
+```
+
+```bash
+./sunshine
 ```
 
 If Python reports `No module named '_tkinter'`, install your Python's Tk
@@ -243,6 +248,54 @@ Archive** beneath it, **the Cinder Steps** up to a crater rim, and
 **Gloaming Tor** and its **Lighthouse**. The things of the Vale and the
 tunes the two games share are in `songbell_vale.py`.
 
+## The Sunshine Squad
+
+Port Valencia, Florida, 1994. Somebody very strong has wrecked a
+drugstore looking for chemicals it never stocked, and six costumed
+heroines in a leaky beach house get the call. The trail runs through a
+laboratory at night, a retirement community whose residents have stopped
+being old, and an alligator park that closed in 1987. It loosely follows
+"Old Age, Old Ways", the sample adventure in the rulebook, with
+characters and places of its own.
+
+**The wardrobe.** What a heroine wears is chosen on a paper doll. Open
+her sheet (1 to 6) and press C, or use the costume room at the beach
+house:
+
+- Nine places to fill (suit, legs, boots, gloves, back, head, belt, in
+  hand, gizmo) from about a hundred pieces, each of which can be dyed, as
+  well as her build, skin, hair, eyes and emblem. Anything nobody has on
+  hangs in one wardrobe the Squad shares.
+- Clothes count. Kevlar and powered armour stop blows, gadgets give
+  powers, and two or three colours that go together, with a theme and a
+  mask, give **Style**, which helps the Whip.
+- Ordinary clothes, with no masks, capes or gadgets, are a **disguise**.
+  At Golden Palms it gets the Squad past most of the fights.
+- At A Stitch in Time and Radio Barn you see the stock on her before you
+  pay. Up to twelve outfits a heroine can be remembered by name.
+
+The rules follow *Super Babes: The Femforce Role-Playing Game* (the rules
+module is `sunshine_rules.py`):
+
+- **Character Points**: 600 to spend on seven statistics, powers and
+  skills, fewer for some origins. Try out a recruit of your own at the
+  Squad Board; each new level brings 50 more, spent in the Danger Den.
+- **Power Points** pay for everything and soak up blows after armour.
+  Only when they're gone do blows take Hits To Kill. They come back
+  slowly on the move, and all at once in the bunks.
+- **Manoeuvres**: the Haymaker, Attack to Off-Balance, the Love Tap, and
+  the Whip, a telling-off that can end a fight by itself. A quick heroine
+  can Do It Twice.
+- **Blunder Points** (the book has another name for them) make one
+  action certain, and may have to be paid for in the night.
+- Left out for simplicity: Combination Attacks, and some of the book's
+  powers.
+
+The world: **the Beach House**, **Port Valencia** and its shops,
+**Farwell Drugs**, **Farwell Labs** and its Red Wing, **Golden Palms**,
+**Gator Kingdom** and what's underneath it. Being kind to the right
+people, and finding a certain formula, changes the ending.
+
 ### Keys
 
 | Key | |
@@ -294,9 +347,9 @@ a Kivy front end (`blobber/kivyshell.py`), since Android has no Tk.
 
 ### On Android
 
-The games run in Pydroid 3 like the tilerpgs: open `ashencrypt`,
-`benediction` or `dustwater` (with the `blobber` folder, and the game's
-own `_art.py` module, beside it) and press Run. Pydroid only opens a
+The games run in Pydroid 3 like the tilerpgs: open a game's script, such
+as `ashencrypt` (with the `blobber` folder, and the game's own modules,
+such as `benediction_art.py`, beside it) and press Run. Pydroid only opens a
 window for a script that imports `tkinter` itself, which is why each game
 script does. For sound, install `pyjnius` (Android's own player) or
 `pygame` (SDL's mixer) from Pydroid's pip; without either the game is
@@ -314,7 +367,7 @@ hand; anyone with a bow or crossbow can shoot from any rank, using up the
 party's arrows (the Armoury sells more).
 
 Each game saves itself to `~/.<game>.json` (`~/.ashencrypt.json`,
-`~/.benediction.json`, `~/.dustwater.json`) whenever you change level, rest at the inn or
+`~/.sunshine.json` and so on) whenever you change level, rest at the inn or
 barracks, or quit; Continue on the title screen picks up from there. The
 game menu (Esc) also saves in and loads from six slots, at any time
 outside a fight, and the title screen can load them too.
@@ -337,6 +390,8 @@ outside a fight, and the title screen can load them too.
 | `modes.py` | title, exploring, map, character sheet, game over, ending |
 | `combat.py` | fights |
 | `town.py` | Guild, shop, temple, inn and sage |
+| `doll.py` | paper dolls: bodies, hairdos and layers of clothes, drawn as pixels |
+| `wardrobe.py` | the dressing room: choosing, dyeing and buying clothes on a doll |
 | `talk.py` | people to talk to, by keyword |
 | `sound.py` | synthesized sound effects and the music player (afplay, paplay/aplay, Android's MediaPlayer through pyjnius, pygame's mixer, or winsound) |
 | `music.py` | chiptune tunes in the tilerpgs' notation, and their synthesizer |
@@ -422,7 +477,32 @@ of this to follow *Mutant Future*):
   new character is made (`new_character`, `start_hp`), what a level
   brings (`level_up`), spell points (`sp`), saving throws (`save`), and
   what happens when radiation gets the better of someone
-  (`on_radiation`)
+  (`on_radiation`), and what damage does to them (`take`)
+- `HOOKS` can also have a `step`, called after every step the party
+  takes, and a `use_item`, which returns true if it dealt with an item
+  in its own way
+
+### A wardrobe
+
+A game with a `WARDROBE` gets paper dolls: a doll on each character's
+sheet, a dressing room (C on the sheet), and a wardrobe of spare clothes
+the party shares, saved with the game. It's a dict:
+
+- `slots`: the places on the doll, as `(slot, label)` pairs, where each
+  slot is one of `rules.SLOTS`
+- `doll`: a function giving the picture of a character as dressed
+- `info`: lines to show beside the doll, such as armour
+- `describe`: what to say about a piece
+- `problem`: why a character can't go out like that, or `None`
+- `looks`: what can be changed about the body, and `dyes`: the colours
+- `start`: the clothes in the wardrobe at the start, and `backdrop`
+
+`blobber/doll.py` draws bodies and hair and puts layers of clothes on
+them, and the game draws its own clothes. `sunshine_doll.py` is an
+example. To open the dressing room from a hook, push
+`WardrobeMode(i)`; with `stock=[...]` it's a shop where clothes are tried
+on before they're bought. The docstring of `blobber/wardrobe.py` has the
+details.
 
 ### Words
 
@@ -470,8 +550,8 @@ New textures and pictures are functions registered with
 ```
 
 This runs every test, the engine's and then each game's, each game in its
-own Python (a game rewrites the engine's rules tables). It takes about 40
-seconds. `--long` plays 40 random games per game instead of 4, `--no-gui`
+own Python (a game rewrites the engine's rules tables). It takes about two
+minutes. `--long` plays 40 random games per game instead of 4, `--no-gui`
 skips the tests that open windows, and naming a game tests just that one.
 Set `KIVY_PYTHON` to a Python with Kivy installed to test the Kivy window
 too.
