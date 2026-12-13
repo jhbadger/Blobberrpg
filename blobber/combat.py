@@ -37,7 +37,10 @@ def a_(name):
 
 
 def called(m):
-    """'a Skeleton', or 'the Ashen King' for a unique monster."""
+    """'a Skeleton', 'the Ashen King' for a unique monster, or just
+    'Old Snapper' for one with a 'proper' name."""
+    if m.get('proper'):
+        return m['name']
     return 'the ' + m['name'] if m.get('unique') else a_(m['name'])
 
 

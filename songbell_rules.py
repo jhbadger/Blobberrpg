@@ -1944,38 +1944,9 @@ SAVE_DIR = None
 
 
 def old_saves(g):
-    """The saved games of the game this one follows (IMPORT = (id,
-    title)), newest first: [(label, data)]."""
-    import json
-    import os
-    import time
-    from blobber import home_dir
-    imp = getattr(g.d, 'IMPORT', None)
-    if not imp:
-        return []
-    where = SAVE_DIR or home_dir()
-    paths = [os.path.join(where, '.%s.json' % imp[0])] + \
-        [os.path.join(where, '.%s-%d.json' % (imp[0], n))
-         for n in range(1, g.SLOTS + 1)]
-    out = []
-    for path in paths:
-        try:
-            with open(path) as f:
-                d = json.load(f)
-            names = [c['name'] for c in d['party']]
-            lv = max(c['level'] for c in d['party'])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        if not names:
-            continue
-        when = d.get('saved_at', 0)
-        label = '%s%s, level %d%s' % (
-            ', '.join(names[:3]), '...' if len(names) > 3 else '', lv,
-            ', the bell rung' if d.get('won') else '')
-        out.append((when, label, time.strftime(
-            '%d %b %H:%M', time.localtime(when)), d))
-    out.sort(key=lambda t: -t[0])
-    return [(label, when, d) for _, label, when, d in out]
+    """The saved games of the game this one follows."""
+    from blobber import carry
+    return carry.old_saves(g, ', the bell rung', SAVE_DIR)
 
 
 def bring(g, d):

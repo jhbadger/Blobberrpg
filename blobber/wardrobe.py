@@ -13,6 +13,8 @@ A game whose party dresses this way has a WARDROBE dict:
   dyes      colours the C and V keys go through (optional)
   looks     [(key, label, [(value, name), ...]), ...]: rows for the
             character's own looks, kept in c.look (optional)
+  stand_in  stand_in(iid): another item that will do for iid when an
+            outfit is put back on, such as a torn version of it (optional)
   start     item ids in the wardrobe when the game begins (optional)
   backdrop  backdrop(s, x, y, w, h): draws what's behind the doll
 
@@ -360,6 +362,11 @@ class WardrobeMode(Mode):
         missing = []
         for s, _ in spec(g)['slots']:
             iid = outfit['equip'].get(s)
+            if iid and iid not in self.own and spec(g).get('stand_in'):
+                # another form of it will do (a torn one, say)
+                other = spec(g)['stand_in'](iid)
+                if other in self.own:
+                    iid = other
             if iid and iid not in self.own:
                 missing.append(ITEMS[iid]['name'] if iid in ITEMS else iid)
                 iid = None

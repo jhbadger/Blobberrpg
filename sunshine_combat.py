@@ -62,6 +62,11 @@ def mental(c):
     return R.table('iq', c.iq)[1][0]
 
 
+def quick(c):
+    """How soon she acts, beside a d10."""
+    return c.dx // 10 - 2 * c.extra.get('stiff', 0)
+
+
 class BabesCombat(CombatMode):
     place = 'Super Battle!'
 
@@ -333,14 +338,14 @@ class BabesCombat(CombatMode):
 
     def usable(self, iid):
         return ITEMS.get(iid, {}).get('use') in ('heal', 'points', 'salts',
-                                                 'evergreen')
+                                                 'evergreen', 'thaw')
 
     def choose_item(self, g, i, usable):
         c = g.party[i]
 
         def pick(j):
             iid = c.pack[j]
-            if ITEMS[iid]['use'] in ('heal', 'salts'):
+            if ITEMS[iid]['use'] in ('heal', 'salts', 'thaw'):
                 self.choose_ally(g, i, lambda t: self.give_order(
                     g, i, ('use', iid, t)), 'For whom?')
             else:
@@ -467,13 +472,13 @@ class BabesCombat(CombatMode):
             teams = self.teams(g)
             # a team waits for its slowest
             for t in teams:
-                acts.append((min(g.party[i].dx // 10 + rng.randint(1, 10) -
+                acts.append((min(quick(g.party[i]) + rng.randint(1, 10) -
                                  (self.orders[i][0] == 'hay') for i in t),
                              2, t, None))
             busy = [i for t in teams for i in t]
             for i, c in enumerate(g.party):
                 if c.able and i in self.orders and i not in busy:
-                    acts.append((c.dx // 10 + rng.randint(1, 10) -
+                    acts.append((quick(c) + rng.randint(1, 10) -
                                  (self.orders[i][0] == 'hay'), 0, i, None))
                     if self.orders[i][0] == 'cover':
                         self.h(c).cover = True
@@ -839,7 +844,7 @@ class BabesCombat(CombatMode):
         n = lv(c, 'heal')
         t = g.party[tgt]
         each = 1 if n >= 3 else 2
-        if t.status == 'dead' and n < 2:
+        if t.status == 'stoned' or t.status == 'dead' and n < 2:
             beats.append(('%s is past what %s can do.' % (t.name, c.name),
                           None))
             return
@@ -878,6 +883,9 @@ class BabesCombat(CombatMode):
         took = before - c.sp - c.hp
         text = '%s %s' % (text, 'It bounces off.' if not took else
                           '%d points.' % took)
+        rip = R.tear(c, took, g.rng)
+        if rip:
+            text += ' There goes the %s!' % rip
         if c.hp <= 0:
             c.hp = 0
             c.status = 'dead'
@@ -910,7 +918,9 @@ class BabesCombat(CombatMode):
         if not up:
             return
         if m.get('all') and rng.randint(1, 100) <= m['all'][0]:
-            beats.append(('The %s %s' % (m['name'], m['all'][2]),
+            beats.append(('%s %s' % (
+                m['name'] if m.get('proper') else 'The ' + m['name'],
+                m['all'][2]),
                           ('spell', '#ff8040', 'trap')))
             for i in up:
                 c = g.party[i]
@@ -960,7 +970,8 @@ def use_on(g, c, t, iid):
     """c uses an item on t; what happened."""
     it = ITEMS[iid]
     use = it['use']
-    if t.status == 'dead' and not it.get('revive'):
+    if t.status == 'dead' and not it.get('revive') or \
+            t.status == 'stoned' and use != 'thaw':
         return '%s is past the help of %s.' % (t.name, it['name'])
     c.pack.remove(iid)
     on = '' if t is c else ' on %s' % t.name
@@ -969,6 +980,12 @@ def use_on(g, c, t, iid):
         t.sp = min(t.maxsp, t.sp + n)
         return '%s %s the %s%s: %d PP.' % (c.name, it['verb'], it['name'],
                                            on, n)
+    if use == 'thaw':
+        t.extra.pop('stiff', None)
+        if t.status == 'stoned':
+            t.status, t.hp = 'ok', max(1, t.hp)
+        return '%s %s the %s%s. %s can move again.' % (
+            c.name, it['verb'], it['name'], on, t.name)
     if use == 'salts':
         if t.status == 'asleep':
             t.status = 'ok'
@@ -976,6 +993,9 @@ def use_on(g, c, t, iid):
     if use == 'evergreen':
         t.hp, t.sp = t.maxhp, t.maxsp
         t.status = 'ok'
+        if iid != 'evergreen':
+            return '%s %s the %s, and feels marvellous.' % (
+                c.name, it['verb'], it['name'])
         t.extra['evergreen'] = t.extra.get('evergreen', 0) + 1
         return '%s swallows the capsule, and feels seventeen.' % c.name
     n = roll(it['amount'], g.rng)

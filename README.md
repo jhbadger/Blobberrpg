@@ -7,10 +7,10 @@ beside it and the party's roster below. It's written in Python and Tk
 with nothing to install. Everything is drawn in code, sound and music
 included, so there are no image or sound files.
 
-There are six games so far: a sword-and-sorcery dungeon crawl, a
+There are seven games so far: a sword-and-sorcery dungeon crawl, a
 far-future boarding action, a trek across a post-apocalyptic wasteland,
-a gentle quest for six young ponies, its harder sequel, and a comic-book
-caper with six costumed heroines:
+a gentle quest for six young ponies, its harder sequel, a comic-book
+caper with six costumed heroines, and that one's second issue:
 
 ```bash
 ./ashencrypt
@@ -34,6 +34,10 @@ caper with six costumed heroines:
 
 ```bash
 ./sunshine
+```
+
+```bash
+./sunshine2
 ```
 
 If Python reports `No module named '_tkinter'`, install your Python's Tk
@@ -287,6 +291,11 @@ house:
   At Golden Palms it gets the Squad past most of the fights.
 - At A Stitch in Time and Radio Barn you see the stock on her before you
   pay. Up to twelve outfits a heroine can be remembered by name.
+- Hard blows can **tear** what a heroine is wearing (and crack a visor, or
+  dent a jet pack). It shows on the doll. A torn piece has lost its powers
+  and half its armour, and costs her Style. Dottie mends two pieces a
+  night for nothing, Madame Odette mends the lot for money, and a Sewing
+  Kit does it on the spot.
 - The group picture on the title screen, at the beach house and at the end
   shows the Squad as you've dressed them.
 
@@ -314,6 +323,41 @@ The world: **the Beach House**, **Port Valencia** and its shops,
 **Farwell Drugs**, **Farwell Labs** and its Red Wing, **Golden Palms**,
 **Gator Kingdom** and what's underneath it. Being kind to the right
 people, and finding a certain formula, changes the ending.
+
+## The Sunshine Squad #2: Window Dressing
+
+The sequel to The Sunshine Squad. It is 1995, the shops of Port Valencia
+have never had such lifelike mannequins, and nine women are missing. The
+**Mannequin Maniac** is fixing them with a lacquer lamp and selling them: to
+a dress shop, a beach shop and a shop for nightclothes. The Squad has to
+find him, stop him and bring everyone back, or end up in a window
+themselves.
+
+- **Bring your Squad from the first issue.** At the start, choose a saved
+  game (the autosave or any slot) and its party comes as it was: powers,
+  clothes, money and fame, with anything torn mended. Anyone below seventh
+  level grows to it. The story remembers whether they were kind to Hilda,
+  and cured Golden Palms. Or take the six as they are a few months on.
+- **Lacquer** stiffens whoever it lands on, making her slower and easier to
+  hit, and at the third coat she is a mannequin. It shows on her doll. It
+  wears off in time if she isn't finished; Nail Polish Remover, a night's
+  sleep or the hospital takes it all off. A forcefield keeps it out, and
+  raincoats, wetsuits and oilskins keep off a good part of it.
+- **Striking a pose.** If all of you wear what a shop sells, with nothing
+  torn and no masks or capes, its staff take you for the stock.
+- **Store decor.** A Squad that loses in the street wakes in hospital, as
+  before. One that loses to the Maniac's people goes on display, in that
+  shop's clothes. Dottie can buy you back twice. The third time you've been
+  sold.
+- **The missing** can be found from the start (Read Minds tells a woman from
+  a dummy), but not helped until you have something to help them with. How
+  many you bring home changes the ending.
+
+The world: **the Beach House** and **Port Valencia** again, **Chez
+Monique**, **Wipeout Surf & Swim**, **Whispers**, the **Halloran Display
+Co.** on Pier 9, and two floors of **Halloran's**, the department store
+that closed in 1979. What both issues share is in `sunshine_squad.py`; this
+one's own rules are in `sunshine2_rules.py`.
 
 ### Keys
 
@@ -453,6 +497,9 @@ the script (`ashencrypt_art.py`, `benediction_art.py`,
   itself (the sample uses one for its ending)
 - `SUPPLIES`: the ammunition the party starts with, such as
   `{'arrows': 40}`
+- `IMPORT`, `(id, title)` of a game this one follows: `blobber/carry.py`
+  finds its saved games, so a `begin` hook can offer to bring a party
+- `DEATH_ART`: a picture for the end of the party, in place of the bones
 - `WORDS`: the engine's on-screen words this game changes (see below)
 - `CHROME`: how the screen round the view looks: textures to tile for the
   background and the frame, the ornament over the view, the scroll's
@@ -522,6 +569,7 @@ the party shares, saved with the game. It's a dict:
 - `describe`: what to say about a piece
 - `problem`: why a character can't go out like that, or `None`
 - `looks`: what can be changed about the body, and `dyes`: the colours
+- `stand_in`: another item that will do when an outfit is put back on
 - `start`: the clothes in the wardrobe at the start, and `backdrop`
 
 `blobber/doll.py` draws bodies and hair and puts layers of clothes on
@@ -577,7 +625,7 @@ New textures and pictures are functions registered with
 ```
 
 This runs every test, the engine's and then each game's, each game in its
-own Python (a game rewrites the engine's rules tables). It takes about two
+own Python (a game rewrites the engine's rules tables). It takes about four
 minutes. `--long` plays 40 random games per game instead of 4, `--no-gui`
 skips the tests that open windows, and naming a game tests just that one.
 Set `KIVY_PYTHON` to a Python with Kivy installed to test the Kivy window

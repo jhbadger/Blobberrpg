@@ -999,6 +999,312 @@ def sun_picture(t, gd):
     g.picture('sun_title')
 
 
+def sun_torn(t, gd):
+    """Costumes get torn, look it, do less, and can be mended."""
+    import random
+    R, ITEMS = gd.R, gd.ITEMS
+    g = util.new_game(gd)
+    c = g.party[0]
+    inv = R.inv(c)
+    for iid in [i for i in ITEMS if ITEMS[i].get('torn')]:
+        t.assertIn(ITEMS[iid]['torn'], ITEMS)
+        t.assertTrue(R.describe(iid))
+    # a light blow never does it, and every piece goes in the end
+    rng = random.Random(1)
+    t.assertFalse(any(R.tear(c, 14, rng) for _ in range(300)))
+    before, score = dict(c.equip), R.style(c)[0]
+    whole = g.picture('whole_squad')
+    torn = [R.tear(c, 100, rng) for _ in range(300)]
+    t.assertEqual(len([x for x in torn if x]), len(R.torn_by(c)))
+    t.assertEqual(set(R.torn_by(c)),
+                  {s for s in R.TEARS if before.get(s)})
+    t.assertEqual(c.equip['weapon'], before['weapon'])
+    t.assertLess(R.style(c)[0], score)
+    t.assertIsNot(g.picture('whole_squad'), whole)
+    t.assertEqual(R.colours_of(c, 'leo_long~'), R.colours_of(c, 'leo_long'))
+    # a torn gadget does nothing, and torn armour does half
+    c.equip['suit'], c.equip['cape'] = 'kevlar~', 'jetpack~'
+    t.assertEqual(R.inv(c), inv + 2)
+    # it's saved like that; a night at home mends two pieces, free
+    t.assertTrue(g.save() and g.load())
+    c = g.party[0]
+    n = len(R.torn_by(c))
+    t.assertGreater(n, 2)
+    g.modes = g.modes[:1]
+    g.hooks['shop:bunks'](g, gd.HQ['legend']['B'])
+    g.key('1')
+    t.assertEqual(len(R.torn_by(c)), n - 2)
+    # a shop mends the lot, for money
+    g.modes = g.modes[:1]
+    g.st.wardrobe.append('wings~')
+    g.st.gold = 1000
+    shop = gd.CITY['legend']['T']
+    bill = sum(R.mend_price(i) for _, _, i in R.all_torn(g))
+    squad_shop = g.hooks['shop:boutique']
+    squad_shop(g, shop)
+    g.key('3')
+    t.assertEqual((R.all_torn(g), g.st.gold), ([], 1000 - bill))
+    t.assertIn('wings', g.st.wardrobe)
+    t.assertEqual(c.dyes['leo_long'], R.colours_of(g.party[0], 'leo_long'))
+    # and a sewing kit mends whatever one of them has on
+    g.modes = g.modes[:1]
+    for s in ('suit', 'boots'):
+        c.equip[s] += '~'
+    c.pack = ['sewkit']
+    g.hooks['use_item'](g, 0, 0)
+    g.key('1')
+    t.assertEqual((R.torn_by(c), c.pack), ([], []))
+
+
+# ---------------------------------------------------- The Sunshine Squad #2
+
+def win_ending(t, gd):
+    """The whole story: three shops, the works, Halloran's, everyone home."""
+    g = sun_strong(gd)
+    for c in g.party:                           # dressed for the weather
+        c.equip.update(suit='raincoat', cape='oilcape')
+        t.assertEqual(gd.Q.dry(c), 85)
+    t.assertIn('COURIER', gd.objective(g))
+    sun_go(g, 'city', 'M')                      # no reason to break in yet
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.level, 'city')
+    sun_go(g, 'city', 'N')
+    t.assertTrue(g.flag('case') and g.has_item('notebook'))
+    sun_go(g, 'city', 'G', 1)                   # nor the number of the shed
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.level, 'city')
+    for door, lid, boss, slip in (('M', 'dress', 'w', 'slip_dress'),
+                                  ('W', 'surf', 'k', 'slip_surf'),
+                                  ('S', 'slumber', 'u', 'slip_slumber')):
+        sun_go(g, 'city', door, 2 if door == 'M' else 0)
+        g.key('1')
+        t.assertEqual(g.st.level, lid)
+        sun_go(g, lid, boss, 1)
+        util.fight_out(g)
+        t.assertTrue(g.has_item(slip) and g.flag(lid + '_won'), lid)
+    sun_go(g, 'dress', 'a', 0)                  # nothing to be done for her
+    t.assertIn('freckles', g.mode.text)
+    g.modes = g.modes[:1]
+    t.assertFalse(g.flag('saved:bea'))
+    sun_go(g, 'city', 'G', 1)
+    g.key('1')
+    t.assertEqual(g.st.level, 'works')
+    sun_go(g, 'works', 'V', 3)
+    util.fight_out(g)
+    t.assertTrue(g.has_item('lamp') and g.has_item('shears'))
+    sun_go(g, 'city', 'R')
+    g.modes = g.modes[:1]
+    t.assertTrue(g.has_item('reviver') and not g.has_item('lamp'))
+    sun_go(g, 'city', 'X', 2)                   # boarded up, as far as we know
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.level, 'city')
+    who = [(lid, ch, sq['who']) for lid, L in gd.LEVELS.items()
+           for ch, sq in L['legend'].items() if sq.get('who')]
+    t.assertEqual(sorted(w for _, _, w in who), sorted(gd.ALL_LOST))
+
+    def restore(lid, ch, w):
+        x, y = g.levels[lid].find(ch)
+        g.change_level(lid, x, y, 0)
+        g.modes = g.modes[:1]
+        sun_go(g, lid, ch, 0)
+        t.assertEqual((g.st.x, g.st.y), (x, y + 1))     # she's in the way
+        g.key('1')
+        g.modes = g.modes[:1]
+        t.assertTrue(g.flag('saved:' + w), w)
+        g.walk(0)                               # and now she isn't
+        t.assertEqual((g.st.x, g.st.y), (x, y))
+
+    restore('dress', 'a', 'bea')
+    t.assertTrue(g.flag('know_halloran') and g.flag('odette_taken'))
+    sun_go(g, 'city', 'T')                      # Madame Odette has gone
+    t.assertIn('nobody here', g.mode.text)
+    g.modes = g.modes[:1]
+    sun_go(g, 'city', 'X', 2)
+    g.key('1')
+    t.assertEqual(g.st.level, 'hall1')
+    sun_go(g, 'hall1', '=', 3)                  # the lift wants its key
+    g.modes = g.modes[:1]
+    t.assertEqual(g.st.x, 2)
+    sun_go(g, 'hall1', 'T', 1)
+    util.fight_out(g)
+    sun_go(g, 'hall1', '=', 3)
+    t.assertEqual(g.st.x, 0)
+    g.modes = g.modes[:1]
+    sun_go(g, 'hall2', 'p', 1)
+    t.assertIn('COLUMBIA', g.mode.text)
+    g.modes = g.modes[:1]
+    sun_go(g, 'hall2', 'M', 1)
+    util.fight_out(g)
+    t.assertTrue(g.flag('maniac_won'))
+    t.assertIn('9', gd.objective(g))
+    sun_go(g, 'hq', 'M')                        # not until everyone's home
+    g.key('1')
+    t.assertFalse(g.st.won)
+    for lid, ch, w in who:
+        if w != 'bea':
+            restore(lid, ch, w)
+    t.assertTrue(g.has_item('masterpiece'))
+    sun_go(g, 'hq', 'M')
+    t.assertTrue(g.st.won)
+    t.assertIn('Everybody Home', [p.get('title') for p in g.mode.pages])
+    # with some of them still out there, it ends another way
+    g.st.won = False
+    g.st.flags.pop('saved:marge')
+    g.modes = g.modes[:1]
+    gd.ending(g)
+    t.assertTrue(any('MARGE' in p['text'] for p in g.mode.pages))
+
+
+def win_lacquer(t, gd):
+    """Three coats make a mannequin; what keeps it off, and takes it off."""
+    Q, R = gd.Q, gd.R
+    from sunshine_combat import use_on
+    g = util.new_game(gd)
+    c = g.party[1]
+    quick = R.hittability(c)
+    t.assertFalse(Q.stiffen(c))
+    t.assertLess(R.hittability(c), quick)
+    for _ in range(40):                         # it flakes off
+        g.st.steps += 1
+        g.hooks['step'](g)
+    t.assertFalse(c.extra.get('stiff'))
+    t.assertEqual([Q.stiffen(c) for _ in range(3)], [False, False, True])
+    t.assertEqual(c.status, 'stoned')
+    t.assertFalse(c.alive)
+    t.assertIn('set hard', str(g.hooks['sheet'](g, c)['info']))
+    g.party[0].pack = ['trauma', 'remover']     # bandages are no use
+    use_on(g, g.party[0], c, 'trauma')
+    t.assertEqual((c.status, g.party[0].pack), ('stoned',
+                                                ['trauma', 'remover']))
+    use_on(g, g.party[0], c, 'remover')
+    t.assertEqual(c.status, 'ok')
+
+    g = util.new_game(gd)
+    g.start_combat([('spritzer', 1)])
+    m = next(x for x in g.modes if isinstance(x, Q.WindowCombat))
+    m.foe_now = dict(gd.rules.MONSTERS['spritzer'], lacquer=100)
+    c = g.party[3]
+
+    def coats(suit, ff=False):
+        n = 0
+        c.equip, m.h(c).ff = {'suit': suit}, ff
+        for _ in range(250):
+            m.hurt(g, 3, 1, [], 'Psst:')
+            n += c.extra.pop('stiff', 0)
+        return n
+    t.assertEqual(coats('tee'), 250)
+    t.assertTrue(60 < coats('raincoat') < 120)
+    t.assertEqual(coats('tee', True), 0)
+
+
+def win_decor(t, gd):
+    """A Squad that loses to the Maniac's people goes in a window: bought
+    back twice, and then sold."""
+    from blobber.modes import GameOverMode
+    g = util.new_game(gd)
+
+    def fall(lid, x, y):
+        g.change_level(lid, x, y, 0)
+        g.modes = g.modes[:1]
+        for c in g.party:
+            c.hp, c.status = 0, 'dead'
+        t.assertTrue(g.check_wipe())
+    g.st.gold = 1000
+    fall('city', 9, 8)                          # in the street: a hospital
+    t.assertEqual((g.st.level, g.st.gold), ('city', 750))
+    looks = []
+    for n, (lid, x, y) in enumerate((('dress', 6, 8), ('slumber', 7, 10))):
+        fall(lid, x, y)
+        t.assertIn('window', g.mode.text)
+        looks.append(g.picture('decor'))
+        g.frame()
+        while 'Dottie' not in g.mode.text:
+            g.key('enter')
+        t.assertEqual(g.st.level, 'hq')
+        t.assertTrue(all(c.able and c.hp == c.maxhp for c in g.party))
+    t.assertEqual(g.st.gold, 0)
+    t.assertIsNot(looks[0], looks[1])           # in that shop's clothes
+    fall('works', 4, 10)
+    for _ in range(9):
+        if isinstance(g.mode, GameOverMode):
+            break
+        g.key('enter')
+    t.assertIsInstance(g.mode, GameOverMode)
+    g.frame()
+
+
+def win_posing(t, gd):
+    """In what the shop sells, the staff take them for stock."""
+    g = util.new_game(gd)
+    sun_go(g, 'slumber', 'y', 1)
+    g.key('enter')
+    t.assertTrue(util.in_combat(g))
+    g = util.new_game(gd)
+    suits = ['pyjamas', 'nightgown', 'bathrobe'] * 2
+    g.st.wardrobe += suits
+    sun_wear(g, suits[:5])
+    t.assertFalse(gd.posing(g, 'slumber'))      # one is still in fishnets
+    sun_wear(g, suits)
+    t.assertTrue(gd.posing(g, 'slumber'))
+    t.assertFalse(gd.posing(g, 'surf'))         # wrong shop
+    xp = g.party[0].xp
+    sun_go(g, 'slumber', 'y', 1)
+    g.key('1')
+    t.assertGreater(g.party[0].xp, xp)
+    g.modes = g.modes[:1]
+    g.party[0].equip['suit'] += '~'             # nobody displays a torn one
+    t.assertFalse(gd.posing(g, 'slumber'))
+
+
+def win_import(t, gd):
+    """The Squad come from a save of the first issue, and the story knows
+    what they did."""
+    import json
+    import os
+    import tempfile
+    R = gd.R
+    gd.SAVE_DIR = tempfile.mkdtemp(prefix='blobber-import-')
+    g = util.new_game(gd)
+    for c in g.party:                           # the six as they come
+        t.assertEqual(c.level, 7)
+        t.assertTrue(50 <= R.budget(c) - R.cost(c) < 100, c.name)
+        t.assertEqual((c.hp, c.sp), (c.maxhp, c.maxsp))
+    g.hooks['begin'](g)
+    t.assertTrue(g.flag('past:hilda'))
+    t.assertIn('No saved game', g.mode.text)
+    g.key('1')
+    g.modes = g.modes[:1]
+    try:
+        g.save()
+        with open(g.save_path) as f:
+            d = json.load(f)
+        a, b = d['party'][:2]
+        a.update(level=9, xp=10500, status='dead', hp=0)
+        a['equip']['cape'] = 'flagcape~'
+        a['pack'] = ['cola', 'formula', 'evergreen']
+        b.update(level=2, xp=1500)
+        d.update(gold=4321, won=True, wardrobe=['gown~', 'wings'],
+                 flags={'cured': True, 'squad_fame': 11})
+        with open(os.path.join(gd.SAVE_DIR, '.sunshine.json'), 'w') as f:
+            json.dump(d, f)
+        g = util.new_game(gd)
+        g.hooks['begin'](g)
+        g.key('2')
+        g.key('1')
+        a, b = g.party[:2]
+        t.assertEqual((a.level, b.level), (9, 7))
+        t.assertTrue(a.able and a.hp == a.maxhp)
+        t.assertEqual(a.equip['cape'], 'flagcape')
+        t.assertEqual(a.pack, ['cola', 'remover'])
+        t.assertEqual(g.st.gold, 4321)
+        t.assertEqual(g.st.wardrobe, ['gown', 'wings'])
+        t.assertTrue(g.flag('past:cured'))
+        t.assertFalse(g.flag('past:hilda'))     # not by this Squad
+        t.assertEqual(g.flag('squad_fame'), 11)
+    finally:
+        gd.SAVE_DIR = None
+
+
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
                    ("Nim's cage", ashen_prisoner),
@@ -1037,7 +1343,14 @@ SCENARIOS = {
                  ('a new recruit', sun_recruit),
                  ('every power', sun_powers),
                  ('combination attacks', sun_combine),
-                 ('the group picture', sun_picture)],
+                 ('the group picture', sun_picture),
+                 ('torn costumes', sun_torn)],
+    'sunshine2': [('the ending', win_ending),
+                  ('lacquer', win_lacquer),
+                  ('store decor', win_decor),
+                  ('striking a pose', win_posing),
+                  ('a Squad from the first issue', win_import),
+                  ('every power', sun_powers)],
 }
 
 

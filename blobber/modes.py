@@ -213,7 +213,8 @@ class ExploreMode(Mode):
     def interact(self, g):
         x, y = g.ahead(1)
         sq = g.level.sq(x, y)
-        if g.active(sq).get('talk'):
+        if g.active(sq).get('talk') or (g.active(sq).get('block') and
+                                        sq.get('hook')):
             g.bump(x, y, g.active(sq), g.st.facing)
             return
         if sq.get('solid') and (sq.get('shop') or sq.get('door') or
@@ -809,9 +810,12 @@ class GameOverMode(Mode):
 
     def draw(self, g, s):
         g.draw_scene(s, dim=0.3)
-        img = art.get('bones')
-        big = img.scaled(img.w * 2, img.h * 2)
-        s.blit(big, VX + VW // 2 - big.w // 2, VY + VH - big.h - 20)
+        own = getattr(g.d, 'DEATH_ART', None)
+        big = g.picture(own or 'bones')
+        if not own:
+            big = big.scaled(big.w * 2, big.h * 2)
+        s.blit(big, VX + VW // 2 - big.w // 2,
+               VY + VH - big.h - (0 if own else 20))
         y = TY
         s.text(TX + TW // 2, y, 'Alas!', INK_HI, scale=2, align='center')
         y += 26

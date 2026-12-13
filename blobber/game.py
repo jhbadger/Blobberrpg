@@ -1179,7 +1179,11 @@ class Game:
             talk(self, sq)
             return
         if sq.get('block'):
-            self.sound.play('bump')
+            fn = self.hooks.get(sq.get('hook'))
+            if fn:
+                fn(self, sq, lambda: None)
+            else:
+                self.sound.play('bump')
             return
         if sq.get('shop'):
             from .town import enter_shop

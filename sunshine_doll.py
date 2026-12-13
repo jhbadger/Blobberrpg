@@ -909,6 +909,32 @@ BY_KIND = {('gloves', 'long'): 'longglove', ('cape', 'short'): 'shortcape'}
 HIDES_HAIR = {'cowl', 'helmet'}
 
 
+def rip(px, where):
+    """A piece after a hard day: a ragged hem if it hangs, and rips, dents
+    or cracks where it doesn't."""
+    if not px:
+        return px
+    px = dict(px)
+    low = max(y for _, y in px)
+    top = min(y for _, y in px)
+    if where in ('cape', 'skirt') and low - top > 8:
+        deep = min(12, (low - top) // 3)
+        for (x, y) in list(px):
+            cut = (x * 7 + x // 3 * 5) % deep
+            if x % 4 < 2 and y > low - cut or y > low - cut // 3:
+                del px[(x, y)]
+    spots = sorted(px, key=lambda p: ((p[0] * 31 + p[1] * 17) % 97, p))
+    for x, y in spots[:max(1, min(4, len(px) // 60))]:
+        for k in range(6):
+            at = (x + k // 2 * (1 if x < 20 else -1) + k % 2, y + k)
+            if at in px:
+                px[at] = shade(px[at], 0.4)
+                side = (at[0] + 1, at[1])
+                if side in px and k % 2:
+                    px[side] = blend(px[side], '#ffffff', 0.3)
+    return px
+
+
 def layers(look, pieces, height=D.DH):
     """The doll's layers: pieces is [(kind, shape, colours)]."""
     look = dict(DEFAULT, **(look or {}))
@@ -917,13 +943,14 @@ def layers(look, pieces, height=D.DH):
     for name, px in D.figure_layers(look, fig):
         stack[name].append((name, px))
     suited = False
-    shapes = {s for _, s, _ in pieces}
+    shapes = {s.rstrip('~') for _, s, _ in pieces}
     for kind, shp, cols in pieces:
+        torn, shp = shp.endswith('~'), shp.rstrip('~')
         fn = SHAPES[BY_KIND.get((kind, shp), shp)]
         a = cols[0] if cols else '#f4f0e8'
         b = cols[1] if len(cols) > 1 else a
         for where, px in fn(fig, a, b):
-            stack[where].append((kind, px))
+            stack[where].append((kind, rip(px, where) if torn else px))
         if kind == 'suit':
             suited = True
             if look.get('emblem', 'none') != 'none' and \
@@ -968,12 +995,33 @@ def pieces_of(c):
             for i in [c.equip.get(s)] if i]
 
 
+LACQUER = '#f8ecdc'
+
+
+def waxen(look, t=1.0):
+    """Someone turning into a shop-window mannequin: t from 0 to 1."""
+    look = dict(DEFAULT, **(look or {}))
+    look.update(skin=blend(look['skin'], LACQUER, 0.55 * t),
+                hair=blend(look['hair'], LACQUER, 0.12 * t),
+                eyes=blend(look['eyes'], '#90a0b0', 0.8 * t),
+                lips=blend(look.get('lips', '#d0506a'), '#e03858', t))
+    return look
+
+
+def look_of(c):
+    """Her looks, and how far she has stiffened (see sunshine2_rules)."""
+    if c.status == 'stoned':
+        return waxen(c.look)
+    n = c.extra.get('stiff', 0)
+    return waxen(c.look, n / 3) if n else c.look
+
+
 _images = {}
 
 
 def doll(c):
     """A heroine as she is now, three times life size."""
-    r = rows(c.look, pieces_of(c))
+    r = rows(look_of(c), pieces_of(c))
     key = id(r)
     if key not in _images or _images[key][0] is not r:
         if len(_images) > 12:
@@ -1002,7 +1050,7 @@ WARDROBE = dict(
            ('gloves', 'Gloves'), ('cape', 'Back'), ('mask', 'Head'),
            ('belt', 'Belt'), ('weapon', 'In hand'), ('gizmo', 'Gizmo')],
     doll=doll, backdrop=backdrop, dyes=R.DYES, looks=LOOKS,
-    describe=R.describe)
+    describe=R.describe, stand_in=R.other_form)
 
 
 def info(g, c):

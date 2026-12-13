@@ -30,6 +30,8 @@ and adds the level's own.  A legend entry is a dict:
   antimagic  spells fail here
   shop       'guild' | 'shop' | 'temple' | 'inn' | 'sage' (bump to enter)
   hook       name of a function in the game's HOOKS
+  block      True: an open square nobody can walk into, for someone or
+             something standing there; bumping it talks, or runs the hook
   unless     a flag: the square does nothing once it is set
   name       what to call the place on the nameplate (shops)
 """

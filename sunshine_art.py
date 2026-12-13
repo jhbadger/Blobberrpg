@@ -459,7 +459,8 @@ def group_picture(dressed, big=None, sunny=False):
 def squad_picture(party, sunny=False):
     """The group picture of a party, as they're dressed now."""
     tall = [i for i, c in enumerate(party[:6]) if c.pow.get('growth')]
-    return group_picture([(c.look, S.pieces_of(c)) for c in party[:6]],
+    return group_picture([(S.look_of(c), S.pieces_of(c))
+                          for c in party[:6]],
                          tall[0] if tall else None, sunny)
 
 

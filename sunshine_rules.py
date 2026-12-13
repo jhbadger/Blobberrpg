@@ -322,7 +322,7 @@ def inv(c):
 def hittability(c):
     h = table('dx', c.dx)[1][1] + sum(it.get('dodge', 0) for it in worn(c))
     return max(1, h + (1 if lv(c, 'flight') else 0) +
-               (1 if lv(c, 'acro') else 0))
+               (1 if lv(c, 'acro') else 0) - 2 * c.extra.get('stiff', 0))
 
 
 def to_hit(c):
@@ -461,6 +461,10 @@ def style(c):
     if c.equip.get('cape'):
         score += 1
         notes.append('Something to swish +1')
+    n = len([i for i in pieces if ITEMS[i].get('torn')])
+    if n:
+        score -= min(3, n)
+        notes.append('In need of mending -%d' % min(3, n))
     if not c.equip.get('boots'):
         score -= 1
         notes.append('Barefoot -1')
@@ -803,6 +807,8 @@ simple('bandage', 'Bandages', 15, '2d6+4 HTK back.', use='heal',
        amount='2d6+4', verb='uses')
 simple('trauma', 'Trauma Kit', 60, '6d6+10 HTK back; brings round the '
        'fallen.', use='heal', amount='6d6+10', verb='uses', revive=True)
+simple('sewkit', 'Sewing Kit', 30, 'Mends everything one heroine has on. '
+       'There is solder in it.', use='mend', verb='uses')
 simple('salts', 'Smelling Salts', 20, 'Brings round someone out cold.',
        use='salts', verb='uses')
 simple('evergreen', 'Evergreen Capsule', 0, 'Twenty years off, for an hour '
@@ -831,6 +837,97 @@ for _iid, _name, _text in [
         ('keycard', 'Lair Keycard', 'A photograph of Dr. Vandergeist, '
          'blinking.')]:
     ITEMS[_iid] = dict(kind='quest', name=_name, price=0, text=_text)
+
+
+# A costume takes a beating.  Every piece has a torn version, an item of its
+# own ('cape~' for 'cape'), so it's saved, hangs in the wardrobe and is drawn
+# like any other.  It has lost its powers and half its armour.
+
+TEARS = ('suit', 'legs', 'boots', 'gloves', 'cape', 'mask', 'belt', 'gizmo')
+GLASS = {'visor', 'shades', 'goggles', 'watch', 'pendant', 'camera', 'helmet',
+         'tiara'}
+METAL = {'armour', 'scale', 'plated', 'fists', 'jet', 'jetpack', 'bracelets',
+         'utility', 'chain', 'pack', 'skates'}
+
+
+def make_torn():
+    """The torn versions of everything that hasn't got one yet."""
+    for iid, it in list(ITEMS.items()):
+        if it['kind'] not in TEARS or it.get('torn') or iid + '~' in ITEMS:
+            continue
+        shape = it['shape']
+        word = 'Cracked' if shape in GLASS else \
+            'Dented' if shape in METAL else 'Torn'
+        bad = {k: v for k, v in it.items()
+               if k not in ('gives', 'hit', 'regen', 'aid', 'radio')}
+        armour = it.get('gives', {}).get('inv', 0) // 2
+        ITEMS[iid + '~'] = dict(
+            bad, name='%s %s' % (word, it['name']), shape=shape + '~',
+            price=it['price'] // 4, torn=iid, dodge=min(0, it.get('dodge', 0)),
+            gives={'inv': armour} if armour else {},
+            text='%s in the line of duty.%s It wants mending.' % (
+                word, ' It only takes %d off a blow now.' % armour if armour
+                else ' It does nothing but look sorry for itself.'
+                if it.get('gives') or it.get('hit') or it.get('regen')
+                else ''))
+
+
+def tear(c, dmg, rng):
+    """A blow that got dmg through her armour may spoil what she's wearing:
+    the name of the piece, or None."""
+    if dmg < 15 or rng.randint(1, 100) > min(25, dmg // 3):
+        return None
+    whole = [s for s in TEARS if c.equip.get(s) and
+             not ITEMS[c.equip[s]].get('torn')]
+    if not whole:
+        return None
+    s = rng.choice(whole)
+    iid = c.equip[s]
+    c.equip[s] = iid + '~'
+    if iid in c.dyes:
+        c.dyes[iid + '~'] = list(c.dyes[iid])
+    return ITEMS[iid]['name']
+
+
+def torn_by(c):
+    """The slots where she's wearing something torn."""
+    return [s for s in TEARS if ITEMS.get(c.equip.get(s), {}).get('torn')]
+
+
+def mend_worn(c, s):
+    bad = c.equip[s]
+    c.equip[s] = good = ITEMS[bad]['torn']
+    if bad in c.dyes:
+        c.dyes[good] = c.dyes.pop(bad)
+    return ITEMS[good]['name']
+
+
+def all_torn(g):
+    """Everything that wants mending: (heroine or None, where, item)."""
+    return [(c, s, c.equip[s]) for c in g.party for s in torn_by(c)] + \
+        [(None, n, iid) for n, iid in enumerate(g.st.wardrobe)
+         if ITEMS[iid].get('torn')]
+
+
+def mend_price(iid):
+    return max(5, ITEMS[ITEMS[iid]['torn']]['price'] // 8)
+
+
+def mend(g, job):
+    """Do one of all_torn's jobs; what was mended."""
+    c, where, iid = job
+    if c:
+        return mend_worn(c, where)
+    g.st.wardrobe[where] = ITEMS[iid]['torn']
+    return ITEMS[ITEMS[iid]['torn']]['name']
+
+
+def other_form(iid):
+    """The torn version of a whole piece, and the other way about."""
+    return ITEMS.get(iid, {}).get('torn') or iid + '~'
+
+
+make_torn()
 
 
 def describe(iid):
@@ -904,19 +1001,19 @@ foe('dupkil', 'Kilowatt Duplicate', 'Kilowatt Duplicates', 'dup_kilowatt', 6,
     '18d6+75', 8, '18d6', robot=True, inv=5, range=True, shoots='blasts',
     all=(35, '12d6', 'lets go a burst of lightning!'))
 foe('hilda', 'Iron Hilda', 'Iron Hildas', 'hilda', 5, '460', 7, '18d6', 10,
-    inv=6, acts=2, unique=True, hit=8, xp=3000, gold='0',
+    inv=6, acts=2, unique=True, proper=True, hit=8, xp=3000, gold='0',
     all=(15, '7d6', 'throws a laboratory bench across the room!'))
 foe('mama', 'Mama Bellacosa', 'Mama Bellacosas', 'mama', 6, '500', 8, '21d6',
-    15, inv=4, acts=2, unique=True, hit=8, xp=4200, gold='0', range=True,
+    15, inv=4, acts=2, unique=True, proper=True, hit=8, xp=4200, gold='0', range=True,
     shoots='swings a tommy gun at',
     all=(20, '9d6', 'tells everybody to sit down and eat!'))
 foe('snapper', 'Old Snapper', 'Old Snappers', 'snapper', 6, '540', 4, '22d6',
-    2, inv=8, acts=2, unique=True, hit=8, xp=4200, gold='0', hold=40)
+    2, inv=8, acts=2, unique=True, proper=True, hit=8, xp=4200, gold='0', hold=40)
 foe('colossal', 'Colossal Marmalade', 'Colossal Marmalades', 'colossal', 8,
-    '780', 5, '30d6', robot=True, inv=10, acts=2, unique=True, hit=8, xp=6000,
+    '780', 5, '30d6', robot=True, inv=10, acts=2, unique=True, proper=True, hit=8, xp=6000,
     gold='0', all=(30, '13d6', 'coughs up a fur ball the size of a car!'))
 foe('vander', 'Dr. Vandergeist', 'Dr. Vandergeists', 'exosuit', 8, '880', 6,
-    '28d6', 30, inv=9, acts=2, unique=True, hit=8, xp=8000, gold='0',
+    '28d6', 30, inv=9, acts=2, unique=True, proper=True, hit=8, xp=8000, gold='0',
     range=True, shoots='fires a gauntlet at',
     all=(35, '16d6', 'sweeps the room with his Geist-Ray!'))
 

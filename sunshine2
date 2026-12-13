@@ -1,0 +1,1540 @@
+#!/usr/bin/env python3
+"""The Sunshine Squad #2, "Window Dressing": a seventh game for the Blobber
+engine, and a sequel to ./sunshine.
+
+Port Valencia, the spring after.  Women are going missing, and the shops
+have never had such lifelike mannequins.  The MANNEQUIN MANIAC is fixing
+people with a lacquer lamp and selling them: to a dress shop, a beach shop
+and a shop for nightclothes.  The Squad has to find him, stop him and bring
+everyone back, or end up in a window themselves.
+
+Bring the Squad from a saved game of the first issue, or take the six as
+they are a few months on.  The rules are the first issue's
+(sunshine_rules.py), with more levels and with lacquer (sunshine2_rules.py).
+
+Run it with ./sunshine2 (Python 3 with Tk, nothing else).  The game is saved
+to ~/.sunshine2.json.  ./sunshine2 --selftest checks the maps.
+"""
+
+import os
+import random
+import sys
+
+# Pydroid starts a script as a Tk app only if the script itself
+# imports tkinter; the engine importing it is not enough.
+try:
+    import tkinter                                     # noqa: F401
+except ImportError:
+    pass
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import blobber                                         # noqa: E402
+from blobber import carry, rules, town                 # noqa: E402
+from blobber.modes import (GameOverMode, picture_view, # noqa: E402
+                           scene_with)
+from blobber.rules import Character, ITEMS             # noqa: E402
+import sunshine_rules as R                             # noqa: E402
+import sunshine_squad as squad                         # noqa: E402
+import sunshine2_rules as Q                            # noqa: E402
+import sunshine2_art as A                              # noqa: E402
+from sunshine_squad import (                           # noqa: E402,F401
+    CHROME, WARDROBE, reward)
+
+ID = 'sunshine2'
+TITLE = 'The Sunshine Squad #2'
+SUBTITLE = 'In "Window Dressing"!'
+TITLE_ART = 'sun2_title'
+ICON = 'sun2_icon'
+COMBAT = Q.WindowCombat
+FILES = ['sunshine_rules.py', 'sunshine_squad.py', 'sunshine_combat.py',
+         'sunshine_build.py', 'sunshine_doll.py', 'sunshine_art.py']
+# Heroines may come from a saved game of the first issue.
+IMPORT = ('sunshine', 'The Sunshine Squad #1')
+
+INTRO = [
+    "PORT VALENCIA, FLORIDA, 1995. It is spring, the pelicans are back, and "
+    "there are new mannequins in the shop windows.\n\nThey are very good. "
+    "People stop and look. Nobody can remember when they last saw a "
+    "mannequin with freckles.",
+
+    "In other news, nine women have gone missing since the fourth of the "
+    "month. A judge. A lifeguard. The lady who runs the Blue Flamingo. The "
+    "police say people do go away for a few days.\n\nThe VALENCIA COURIER "
+    "does not think so. The Courier had its best reporter on it.",
+
+    "She went out on Tuesday night with a torch and a notebook. It is "
+    "Friday. Her editor has rung the beach house, and he has said please."
+    "\n\n\"It's BEA,\" says Dottie, with her hand over the receiver. \"It's "
+    "Bea Marlow, girls. She's gone too.\"",
+]
+WELCOME = "The beach house. The VALENCIA COURIER is in the middle of town: " \
+          "the front door is south-east of the hall. There are points to " \
+          "spend in the Danger Den, north-west."
+DEATH = 'A lorry comes on Thursday. The new window at the Mall of Omaha is ' \
+        'much admired. Children say the orange one blinked.'
+DEATH_ART = 'decor'
+
+GOLD = 600
+START = ('hq', 6, 5, 1)
+
+HELP = squad.HELP + """
+
+LACQUER stiffens whoever it lands on: slower, and easier to hit. At the \
+third coat she's a mannequin. It wears off in time, if she isn't finished; \
+nail polish remover takes it all off. A forcefield keeps it out, and \
+rainwear and wetsuits keep off a good part of it."""
+
+WORDS = dict(
+    squad.WORDS, stoned='Mannequin',
+    new_game='Start issue #2',
+    can_train='%s has made a new level! See the board at the beach house.')
+
+# ------------------------------------------------------- the beach house
+
+HQ = dict(
+    name='The Beach House', music='hq', theme=squad.HQ_THEME,
+    map=[row.replace('.J.', 'uJ.') if i == 8 else row
+         for i, row in enumerate(squad.HQ_MAP)],
+    legend={
+        **squad.HQ_LEGEND,
+        'X': dict(solid=True, wall='hq_door', goto=['city', 3, 4, 2],
+                  ask='Out into Port Valencia?'),
+        'k': dict(sprite='sun_desk', title='The Police Radio',
+                  msg='"...fourth call this week about a mannequin that '
+                      'looks like somebody\'s aunt. Repeat, we do not '
+                      'arrest mannequins."'),
+        'u': dict(requires='past:cured', sprite='locker',
+                  sprite_open='locker_open',
+                  chest=dict(gold='6d20+200', items=['oilcape', 'trauma',
+                                                     'cannoli'],
+                             look='A parcel from Golden Palms. The card '
+                                  'says: "It rains in April. Dress for it. '
+                                  'Mama B."')),
+        'J': dict(requires='past:hilda', sprite='hilda2_s', block=True,
+                  talk=dict(
+                      id='hilda', name='Hilda Eisenmann', art='hilda2_face',
+                      backdrop='hq_bunks',
+                      mind='The blue dress has pockets. I did not know they '
+                           'were allowed to have pockets.',
+                      greeting='Hilda is mending the bunk she broke. "I am '
+                               'only visiting," she says. "It is parole. I '
+                               'do the ROOF. Lotte is at the HOSPITAL '
+                               'with her hip, and is winning at cards. You '
+                               'go to fight? I have a thing for you."',
+                      bye='"Hit them once for me. Politely."',
+                      topics={
+                          'NAME': '"Just Hilda. There is no iron in it. I '
+                                  'had a blood test."',
+                          'JOB': '"I carry shopping. I am very good."',
+                          'ROOF': '"It leaks because of the gulls. I have '
+                                  'spoken to the gulls."',
+                          'HOSPITAL': '"Mercy General. If you go stiff as a '
+                                      'plank, they can take it off, for '
+                                      'money. NAIL POLISH REMOVER is '
+                                      'cheaper."',
+                          'THING': dict(
+                              gives='surfboard', flag='hilda_gift',
+                              text='She goes away, and comes back with a '
+                                   'SURFBOARD. "I win it in a raffle. I do '
+                                   'not float. Columbia can hit things with '
+                                   'it."'),
+                          'MANNEQUINS': '"I saw one through the glass at the '
+                                        'dress shop. She looks at me like '
+                                        'somebody who cannot shout. I know '
+                                        'this look. It was two years before '
+                                        'they thawed me."',
+                      })),
+        'd': dict(sprite='dottie_s', block=True, talk=dict(
+            id='dottie', name='Dottie Farrow', art='dottie_face',
+            backdrop='hq_window',
+            mind="Nine women. And I've been past that window twice a day and "
+                 "thought, what a nice frock.",
+            greeting='Dottie has the Courier spread over the table. "Nine of '
+                     'them, and now BEA. Go and see her editor, girls. And '
+                     'if anybody points a hair dryer at you, DUCK."',
+            bye='"Home by ten! And moving!"',
+            topics={
+                'NAME': '"Dorothy Farrow. I\'ll answer to Sunbeam."',
+                'JOB': '"Cooking, mending, worrying."',
+                'BEA': '"That girl walked into Gator Kingdom with a '
+                       'FLASHBULB. If she\'s stopped writing, somebody '
+                       'stopped her."',
+                'DUCK': '"I\'ve seen it before. Well, I\'ve read about it. '
+                        'LACQUER, that sets as hard as a plate, and you '
+                        'inside."',
+                'LACQUER': '"One coat, you\'re slow. Two, you\'re slower. '
+                           'Three, and you\'re an ornament. A FORCEFIELD '
+                           'keeps it off, and so does rainwear: ask '
+                           'Odette. NAIL POLISH REMOVER gets it out. I do '
+                           'it here for nothing, overnight."',
+                'NAIL': '"The Blue Flamingo keeps it under the counter, '
+                        'don\'t ask me why. Everybody carry one."',
+                'FORCEFIELD': '"Kilowatt and Calamine have one. Skip sells a '
+                              'belt."',
+                'WINDOW': '"If he got all six of you I should have to go '
+                          'round the shops and BUY you. I\'ve a little put '
+                          'by. It would not do three times."',
+                'POSING': '"You want to get past people who look after '
+                          'mannequins? Be mannequins! Wear what the shop '
+                          'sells, all of you, and hold STILL. I did '
+                          'forty minutes in a fountain once."',
+                'STILL': '"Evening things at Monique\'s. Beach things at '
+                         'Wipeout. Nightclothes at Whispers. Nobody in a '
+                         'torn one, and nobody in a mask and tights."',
+                'TORN': '"I can do two pieces a night. A torn thing has no '
+                        'power in it, and half its armour. A SEWING KIT '
+                        'does it on the spot."',
+            })),
+    })
+
+# -------------------------------------------------------------- the town
+
+NEW_CLOTHES = ['ballgown', 'cocktail', 'swimsuit', 'rashguard', 'wetsuit',
+               'pyjamas', 'nightgown', 'bathrobe', 'raincoat', 'slippers',
+               'flipflops', 'sleepmask', 'divemask', 'oilcape', 'boa']
+CITY = dict(
+    name='Port Valencia', outdoor=True, music='city',
+    theme=dict(floor='street', wall='stucco_a', fog='#d8b0d0', light=8.0,
+               sky_top='#40306c', sky_horizon='#f8a890'),
+    rate=0.015,
+    encounters=[(3, [('clerk', 2, 4)]), (2, [('dummy', 1, 2)]),
+                (1, [('hangers', 2, 4)])],
+    map=[
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~p,,,p,,,,p,,,,p,,,~",
+        "~,aaaa,,bbbb,,cccc,~",
+        "~,aUaa,,bNbb,,cMcc,~",
+        "~..................~",
+        "~,,,p,,,,p,,,p,,,p,~",
+        "~,bbbb,,cccc,,aaaa,~",
+        "~,bTbb,,cDcc,,aHaa,~",
+        "~................j.~",
+        "~..................G",
+        "~,cccc,,aaaa,,bbbb,~",
+        "~,cWcc,,aRaa,,bSbb,~",
+        "~..................~",
+        "~,p,h,dwwXwwd,h,,p,~",
+        "~~~~~~~~~~~~~~~~~~~~",
+    ],
+    legend={
+        '~': dict(solid=True, wall='seawall'),
+        ',': dict(floor='sidewalk'),
+        'a': dict(solid=True, wall=squad.PLAIN),
+        'b': dict(solid=True, wall=squad.PLAIN),
+        'c': dict(solid=True, wall=squad.PLAIN),
+        'd': dict(solid=True, wall='stone_hall'),
+        'w': dict(solid=True, wall='halloran_window',
+                  msg_bump="Halloran's windows. The shop has been shut since "
+                           '1979. The glass is very clean, and the dresses '
+                           'are this year\'s.'),
+        'p': dict(floor='lawn', sprite='palmtree'),
+        'h': dict(floor='lawn', sprite='deckchair'),
+        'U': dict(solid=True, wall='front_house', goto=['hq', 11, 8, 3],
+                  ask='The beach house. Go in?'),
+        'N': dict(solid=True, wall='front_news', shop='courier',
+                  name='The Valencia Courier', art='editor_face',
+                  backdrop='palms_wall'),
+        'T': dict(solid=True, wall='front_boutique', shop='odette',
+                  name='A Stitch in Time', art='tailor_face',
+                  backdrop='hq_closet',
+                  greeting='Madame Odette has pins in her mouth. "Darlings. '
+                           'Everyone buys from Monique this month. Her new '
+                           'mannequins! So lifelike! ME, I think a thing '
+                           'that does not breathe should not have PORES. '
+                           'You want raincoats. Trust me."',
+                  stock=NEW_CLOTHES + squad.FASHIONS),
+        'R': dict(solid=True, wall='front_radio', shop='radio',
+                  name='Radio Barn', art='gadgetman_face',
+                  backdrop='store_shelf',
+                  greeting='Skip has solder in both eyebrows now. "Hey! '
+                           'Okay. So if you ever get hold of whatever he\'s '
+                           'DOING it with, bring it here. Anything that '
+                           'has a lever can have another lever."',
+                  stock=squad.GADGETS),
+        'H': dict(solid=True, wall='front_hosp', shop='temple',
+                  name='Mercy General', art='doctor_face',
+                  backdrop='lab_wall',
+                  greeting='Dr. Reyes taps a patient on the knee. It goes '
+                           'tock. "Delivery man," she says. "Picked up the '
+                           'wrong end of something. Acetone and patience. '
+                           'What have YOU done?"'),
+        'D': dict(solid=True, wall='front_diner', shop='diner',
+                  name='The Blue Flamingo', art='manager_face',
+                  backdrop='store_wall',
+                  stock=['cola', 'smoothie', 'bandage', 'salts', 'trauma',
+                         'remover', 'sewkit'],
+                  greeting='Mr. Pell, who used to have a drugstore, is '
+                           'wearing Marge\'s apron. "She just didn\'t come '
+                           'in. MARGE. In nineteen years! I\'m only minding '
+                           'it. I have put everything in alphabetical '
+                           'order."'),
+        'M': dict(solid=True, wall='front_monique', hook='shop_door',
+                  name='Chez Monique', into=['dress', 6, 8, 0],
+                  look='CHEZ MONIQUE. In the window a woman in green satin '
+                       'looks straight past you. She has freckles, and ink '
+                       'on one finger.'),
+        'W': dict(solid=True, wall='front_wipeout', hook='shop_door',
+                  name='Wipeout Surf & Swim', into=['surf', 6, 9, 0],
+                  look='WIPEOUT SURF & SWIM. Over the door is an inflatable '
+                       'surfer two storeys high. He was facing the other '
+                       'way yesterday.'),
+        'S': dict(solid=True, wall='front_whispers', hook='shop_door',
+                  name='Whispers', into=['slumber', 7, 10, 0],
+                  look='WHISPERS: FINE SLUMBERWEAR. A lady in a dressing '
+                       'gown stands by a lamp, with one hand up, as if she '
+                       'had been about to send somebody\'s eggs back.'),
+        'X': dict(solid=True, wall='front_halloran', hook='halloran_door',
+                  name="Halloran's"),
+        'G': dict(solid=True, wall='front_gate', hook='pier_gate',
+                  name='The Pier'),
+        'j': dict(sprite='harbour_s', block=True, talk=dict(
+            id='harbour', name='Captain Abel Boone', art='harbour_face',
+            mind='I signed for those crates. Forty a week. I never once '
+                 'asked why they were marked KEEP UPRIGHT.',
+            greeting='"Harbour master. PIER\'s locked of a night, ladies, '
+                     'on account of the CRATES."',
+            bye='"Mind the pelicans."',
+            topics={
+                'NAME': '"Abel Boone. Captain, if it\'s about a parking '
+                        'ticket."',
+                'JOB': '"Boats in, boats out. Lately it\'s mostly CRATES."',
+                'PIER': '"Sheds one to twelve. I\'ve the keys to the gate, '
+                        'but there\'s twelve sheds, and I can\'t have folk '
+                        'trying doors. Get me a NUMBER and a name."',
+                'CRATES': '"Tall ones. This side up. Come out in a plain van '
+                          'and go to the three shops: the DRESS shop, the '
+                          'BEACH shop, and the one with the nighties."',
+                'DRESS': '"Chez Monique, north-east corner. Very dear."',
+                'BEACH': '"Wipeout, south-west. They\'ve a big balloon fella '
+                         'on the roof. He WAVED at me."',
+                'NIGHTIES': '"Whispers, south-east. I\'m told."',
+                'NUMBER': '"It\'ll be on the DELIVERY SLIPS. Three shops, '
+                          'three slips. Find me those."',
+                'HALLORANS': '"The old department store. My mother bought '
+                             'my christening shoes there. They had a window '
+                             'dresser, people came from MIAMI to look at his '
+                             'windows. VANE, was it? He wouldn\'t let '
+                             'customers stand in front of them."',
+                'VANE': '"They let him go, at the end. He\'d started '
+                        'telling people in the street to stop FIDGETING."',
+            })),
+    })
+
+
+def lost(who, name, desc, mind, back, art=None):
+    """A woman the Maniac has put in a window."""
+    return dict(sprite='m_%s_s' % who, sprite_after='', block=True,
+                hook='missing', unless='saved:' + who, who=who, name=name,
+                desc=desc, mind=mind, back=back, art='m_%s_face' % who)
+
+
+def plaster(kind, text='A mannequin. You knock on it: plaster, and hollow. '
+            'This one was always a mannequin.'):
+    return dict(sprite='plaster_%s_s' % kind, block=True, hook='plaster',
+                text=text, name='A Mannequin', art='plaster_%s_face' % kind,
+                mind='...')
+
+
+# ----------------------------------------------------------- Chez Monique
+
+DRESS = dict(
+    name='Chez Monique', music='mall', shop='dress',
+    theme=dict(wall='dress_wall', door='dress_curtain', floor='dress_floor',
+               ceil='shop_ceil', ambient=6.0,
+               variants=[('dress_show', 0.25)]),
+    rate=0.04,
+    encounters=[(3, [('dummy', 1, 2)]), (2, [('hangers', 2, 4)]),
+                (1, [('spritzer', 1, 1), ('dummy', 1, 1)])],
+    map=[
+        "##############",
+        "#a..|..w..|.e#",
+        "#...|.....|..#",
+        "#.g.+..m..+r.#",
+        "#...|p...p|..#",
+        "##+###...###+#",
+        "#P...|...|..r#",
+        "#.h..+...+.i.#",
+        "#r..P|...|..l#",
+        "######X#######",
+    ],
+    legend={
+        '|': dict(solid=True, wall='dress_curtain'),
+        'X': dict(solid=True, wall='hq_door', goto=['city', 15, 4, 2],
+                  ask='Back out to the street?'),
+        'r': dict(sprite='rack'),
+        'p': plaster('a'),
+        'P': plaster('d', 'A gentleman in plaster, in a very good suit. '
+                     'His hand comes off. You put it back.'),
+        'a': lost('bea', 'Bea Marlow', 'A mannequin in green satin, one hand '
+                  'out as if it were holding a pencil. There are freckles on '
+                  'her shoulders. There is INK on her finger.\n\nYou know '
+                  'that face. You have seen it upside down behind a camera. '
+                  'It is BEA MARLOW.',
+                  "oh thank GOD. Can you hear me? Get this down. HALLORAN'S. "
+                  "He lives in HALLORAN'S. The shop's been shut sixteen "
+                  "years and he never left. Are you getting this down?",
+                  '"...OTEBOOK," says Bea Marlow, who has been in the middle '
+                  'of that word since Tuesday, and falls off her stand.\n\n'
+                  '"HALLORAN\'S," she says, from the floor. "The old '
+                  'department store. South side. He was their window '
+                  'dresser. MORTIMER VANE. They shut in seventy-nine and he '
+                  'just never went home. Has anybody got a pencil?"'),
+        'e': lost('judge', 'Judge Whitlock', 'An older lady in a purple ball '
+                  'gown. Somebody has put a fan in her hand. Her expression '
+                  'says that the fan will be mentioned in sentencing.',
+                  'I have had eleven days to consider my ruling. It runs to '
+                  'forty pages. There is a section about the fan.',
+                  'Judge Constance Whitlock lowers the fan, folds it, and '
+                  'breaks it over her knee. "I shall want a telephone," she '
+                  'says, "and a cardigan. And then I shall want HIM."'),
+        'i': lost('darleen', 'Darleen Fry', 'A mannequin in a red cocktail '
+                  'dress and an enormous hat. Her left wrist has a scar, '
+                  'nicely healed. Did Monique order one with a scar?',
+                  "First the drugstore and now THIS. I'm moving to Ohio.",
+                  '"AGAIN?" says Darleen, from Farwell Drugs, looking at '
+                  'six women in costume. "No, it\'s fine. It\'s fine. Is it '
+                  'still April? I have a SHIFT."'),
+        'g': dict(hook='guards', gang=[('clerk', 3), ('dummy', 1)],
+                  look='Three stock clerks in purple aprons are dusting a '
+                       'mannequin. The mannequin is dusting them back.'),
+        'h': dict(hook='guards', gang=[('dummy', 3)],
+                  look='Three mannequins turn their heads. They do it all '
+                       'together, with a small click.'),
+        'm': dict(hook='guards', gang=[('clerk', 2), ('spritzer', 2)],
+                  look='Two clerks with clipboards, and two smiling girls '
+                       'with perfume bottles who do not blink.'),
+        'w': dict(sprite='emptygown_s', sprite_after='',
+                  fight=[('emptygown', 1), ('hangers', 3)],
+                  flag='dress_won', run=False,
+                  fight_msg='At the end of the salon, on a stand of its own, '
+                            'is a black ball gown with red gloves. It is '
+                            'the finest thing you have ever seen. Midnight '
+                            'Rose puts out a hand to it.\n\nIt curtsies. '
+                            'There is nobody in it.',
+                  item='slip_dress',
+                  item_msg='Under the stand, in a drift of tissue paper: a '
+                           'DELIVERY SLIP, with half the address torn '
+                           'away.', hook='shop_won', stock_of='Monique'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='8d20+120', items=['boa', 'smoothie',
+                                                     'remover'],
+                             look='The till, and what was under it.')),
+    })
+
+# ---------------------------------------------------- Wipeout Surf & Swim
+
+SURF = dict(
+    name='Wipeout Surf & Swim', music='mall', shop='surf',
+    theme=dict(wall='surf_wall', door='works_door', floor='surf_floor',
+               ceil='shop_ceil', ambient=6.0,
+               variants=[('surf_show', 0.3)]),
+    rate=0.04,
+    encounters=[(3, [('surfer', 1, 2)]), (2, [('clerk', 2, 4)]),
+                (1, [('surfer', 1, 1), ('sprayer', 1, 1)])],
+    map=[
+        "##############",
+        "#c..b....b..k#",
+        "#....b..b....#",
+        "###+######+###",
+        "#......#.....#",
+        "#.n..o.+..o..#",
+        "#......#....j#",
+        "#o.s...#.q...#",
+        "###..#####.###",
+        "#o.....m....l#",
+        "######X#######",
+    ],
+    legend={
+        'X': dict(solid=True, wall='hq_door', goto=['city', 3, 12, 2],
+                  ask='Back out to the street?'),
+        'b': dict(sprite='surfrack'),
+        'o': plaster('b'),
+        'n': lost('guard2', 'Kit Moreno', 'A mannequin in a red racing '
+                  'swimsuit, with a whistle. Her left shoulder is sunburnt. '
+                  'Plaster does not burn.',
+                  'There is a kid on an inflatable crocodile two hundred '
+                  'yards out and I cannot MOVE.',
+                  'Kit Moreno, tower six, blows her whistle before she is '
+                  'all the way round. "Who\'s on the BEACH?" she says. '
+                  '"Nine days? Who has been on my BEACH?"'),
+        'j': lost('wilma', 'Wilma Teague', 'An old lady in board shorts, '
+                  'with a surfboard. She looks very much like somebody you '
+                  'met counting alligators. There is a fish in the pocket '
+                  'of her shorts.',
+                  "Somebody go feed Snapper. I don't mind for me. He frets.",
+                  '"Shorts," says Wilma Teague. She looks down at them. "At '
+                  'my age. With FLAMINGOS on." She thinks about it. "I\'ll '
+                  'be keeping these. Who\'s been feeding my gators?"'),
+        'c': lost('coach', 'Coach Dunn', 'A very large mannequin in a '
+                  'wetsuit and a diving mask, flexing. The card says: '
+                  'THE STRONG SILENT TYPE.',
+                  'TWENTY more seconds. You can hold it. TWENTY more. That '
+                  'is what I told me on the fourth, and on the fifth.',
+                  'Coach Bertha Dunn comes out of it with a noise like a '
+                  'cork. "ELEVEN DAYS," she says. "That is an ISOMETRIC '
+                  'RECORD." She shakes everybody\'s hand. It hurts.'),
+        'm': dict(hook='guards', gang=[('clerk', 4), ('sprayer', 1)],
+                  look='Four clerks are waxing a surfboard. Something like a '
+                       'paint tin with a propeller is watching them do '
+                       'it.'),
+        's': dict(hook='guards', gang=[('surfer', 3)],
+                  look='Three tanned figures lean on three boards, smiling '
+                       'at a sea that is not there. One of them swivels.'),
+        'q': dict(hook='guards', gang=[('surfer', 1), ('sprayer', 2)],
+                  look='Two spray drones are doing a second coat on a '
+                       'fellow with a surfboard. He holds his arms up to '
+                       'help.'),
+        'k': dict(sprite='kahuna_s', sprite_after='',
+                  fight=[('kahuna', 1), ('surfer', 2)], flag='surf_won',
+                  run=False,
+                  fight_msg='The back yard is full of beach, and the beach '
+                            'is full of the BIG KAHUNA, down off the roof '
+                            'and fourteen feet across.\n\n"SURF\'S UP," he '
+                            'says. It comes out of the valve.',
+                  after='He goes round the yard four times, and over the '
+                        'wall, and away across the bay, with a noise that '
+                        'Marmalade will be doing impressions of for weeks.',
+                  item='slip_surf',
+                  item_msg='Where his left foot was: a DELIVERY SLIP, rather '
+                           'sandy, with half the address torn away.',
+                  hook='shop_won', stock_of='Wipeout'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='8d20+100', items=['divemask', 'trauma',
+                                                     'remover'],
+                             look='LOST PROPERTY. It is mostly one flip-flop '
+                                  'each.')),
+    })
+
+# -------------------------------------------------------------- Whispers
+
+SLUMBER = dict(
+    name='Whispers', music='mall', shop='slumber',
+    theme=dict(wall='slumber_wall', door='slumber_door', floor='slumber_floor',
+               ceil='shop_ceil', ambient=5.0,
+               variants=[('slumber_show', 0.3)]),
+    rate=0.04,
+    encounters=[(3, [('sleeper', 1, 2)]), (2, [('clerk', 2, 3)]),
+                (1, [('sleeper', 1, 1), ('spritzer', 1, 1)])],
+    map=[
+        "##############",
+        "#t..#.u..#..v#",
+        "#.b.+..b.+.b.#",
+        "#...#....#...#",
+        "##+####+####+#",
+        "#....y.......#",
+        "#..P....P..z.#",
+        "##+####+######",
+        "#..l#.....#q.#",
+        "#.x.+.....+..#",
+        "#...#.....#..#",
+        "#######X######",
+    ],
+    legend={
+        'X': dict(solid=True, wall='hq_door', goto=['city', 15, 12, 2],
+                  ask='Back out to the street?'),
+        'b': dict(sprite='bed'),
+        'P': plaster('c'),
+        't': lost('marge', 'Marge', 'A pink-haired mannequin in a teal '
+                  'dressing gown and bunny slippers. One hand is up. There '
+                  'ought to be a coffee pot in it.',
+                  "If that man has touched my grill I'll know. I'll KNOW.",
+                  '"—and don\'t you \'ma\'am\' ME," says Marge, finishing. '
+                  'She looks round at the beds. "Huh. Well, the slippers '
+                  'are nice." Then: "Who\'s minding my GRILL?"'),
+        'v': lost('okafor', 'Dr. Okafor', 'A woman in yellow pyjamas with a '
+                  'candlestick. Behind her ear, under the lacquer, is a '
+                  'pencil. It has been chewed.',
+                  'Polymerising at skin temperature. That is REMARKABLE. If '
+                  'I can remember the ratio I can be furious about it '
+                  'later.',
+                  '"It\'s an alkyd," says Dr. Adaeze Okafor, at once, "with '
+                  'a photo-initiator. That\'s why he needs the LAMP. That\'s '
+                  'why it runs BACKWARDS. Does anybody have a sandwich?"'),
+        'q': lost('librarian', 'Philippa Grey', 'A mannequin in a long white '
+                  'nightgown, one finger to her lips. The sign says: '
+                  'SWEET DREAMS. Her finger has a paper cut.',
+                  'Shhh. Somebody is coming. Shhh. ... They have gone. They '
+                  'always go.',
+                  'Philippa Grey, of the Valencia Public Library, takes the '
+                  'finger down from her lips. Then she screams, for quite a '
+                  'long time, in a shop full of pillows. "Thank you," she '
+                  'says. "I have been saving that."'),
+        'x': dict(hook='guards', gang=[('clerk', 3), ('sleeper', 1)],
+                  look='Three clerks are asleep on the stock. The one who is '
+                       'standing up in the nightgown is not asleep, or not '
+                       'in the usual way.'),
+        'y': dict(hook='guards', gang=[('sleeper', 3)],
+                  look='Three ladies in nightgowns drift between the beds '
+                       'with their arms out.'),
+        'z': dict(hook='guards', gang=[('sleeper', 1), ('spritzer', 2)],
+                  look='Two girls with atomisers are giving a sleepwalker a '
+                       'touch of lavender, and a touch of lacquer.'),
+        'u': dict(sprite='ted_s', sprite_after='',
+                  fight=[('ted', 1), ('sleeper', 2)], flag='slumber_won',
+                  run=False,
+                  fight_msg='The best bed in the shop has a bear on it. A '
+                            'tag round his neck says MISTER SNUGGLES: NIGHT '
+                            'WATCHMAN.\n\nOne eye is a button. The other one '
+                            'opens. He gets up, and goes on getting up, and '
+                            'holds out his arms for a HUG.',
+                  after='Mister Snuggles sits down with a sigh and a good '
+                        'deal of sawdust. Calamine tucks him in. "He was '
+                        'only doing his job," she says.',
+                  item='slip_slumber',
+                  item_msg='Round his neck, behind the bow: a DELIVERY SLIP, '
+                           'with half the address torn away.',
+                  hook='shop_won', stock_of='Whispers'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='8d20+100', items=['slippers', 'smoothie',
+                                                     'sewkit', 'remover'],
+                             look='The sewing room cupboard.')),
+    })
+
+# --------------------------------------------------- Halloran Display Co.
+
+WORKS = dict(
+    name='Halloran Display Co., Pier 9', music='works',
+    theme=dict(wall='works_wall', door='works_door', locked='works_door',
+               floor='works_floor', ceil='works_ceil', ambient=3.2,
+               variants=[('works_shelf', 0.25), ('works_vat', 0.12)]),
+    rate=0.05,
+    encounters=[(3, [('clerk', 3, 5)]), (2, [('sprayer', 1, 3)]),
+                (2, [('dressform', 1, 2)]),
+                (1, [('dummy', 2, 3), ('sprayer', 1, 1)])],
+    map=[
+        "################",
+        "#V.N.#....#..c.#",
+        "#....+....+....#",
+        "#..b.#.v..#.d..#",
+        "###+####+####+##",
+        "#......#.......#",
+        "#.f..b.+..s..b.#",
+        "#......#.......#",
+        "##+#####+#######",
+        "#..c.#....#..l.#",
+        "#.e..+.g..+....#",
+        "####X###########",
+    ],
+    legend={
+        'X': dict(solid=True, wall='works_door', goto=['city', 18, 9, 3],
+                  ask='Back along the pier to town?'),
+        'b': dict(sprite='crates', once=True, title='A Crate',
+                  msg='KEEP UPRIGHT. DO NOT STACK. Somebody on the inside '
+                      'has scratched a very small HELLO.'),
+        'v': dict(sprite='plinth', once=True, title='The Order Book',
+                  msg='"Monique: 11. Wipeout: 9. Whispers: 6." Under that, '
+                      'in a beautiful copperplate hand: "The Squad: 6. NOT '
+                      'FOR SALE. My window. Columbia, centre. Find out '
+                      'whether the cat can be made to sit."'),
+        'e': dict(fight=[('clerk', 5)],
+                  fight_msg='"We\'re closed!" says a man in a purple apron, '
+                            'standing in front of a great many crates with '
+                            'his arms out. "There\'s nobody in here!"'),
+        'g': dict(fight=[('sprayer', 3), ('clerk', 2)],
+                  fight_msg='The spraying room. Three tins with propellers '
+                            'come up off the bench and shake themselves. '
+                            'You can hear the little ball rattle.'),
+        'f': dict(fight=[('dressform', 3)],
+                  fight_msg='The pattern room. Three tailor\'s dummies, '
+                            'stuck all over with pins. All the pins point at '
+                            'you.'),
+        's': dict(fight=[('dummy', 2), ('spritzer', 2)],
+                  fight_msg='Finishing. Two girls are putting the smile on a '
+                            'pair of mannequins, with a small brush. "Oh '
+                            'good," they say. "SAMPLES."'),
+        'd': dict(fight=[('sprayer', 2), ('dressform', 2)],
+                  fight_msg='Dispatch. Everything in it that can move, '
+                            'does.'),
+        'V': dict(sprite='vera_s', sprite_after='',
+                  fight=[('vera', 1), ('sprayer', 2)], flag='vera_won',
+                  run=False,
+                  fight_msg='The office. A woman with white hair and a black '
+                            'suit is doing accounts. She does not look '
+                            'round.\n\n"Six," says VERA SIMILITUDE. "He said '
+                            'you would come. He has made the PLINTHS." She '
+                            'puts down the pen, and picks up a pair of '
+                            'shears as long as your leg. "Do try to finish '
+                            'on a good expression. You\'ll be wearing '
+                            'it."',
+                  hook='vera_down'),
+        'N': dict(requires='vera_won', sprite='vera_s', block=True,
+                  talk=dict(
+                      id='vera', name='Vera Similitude', art='vera_face',
+                      backdrop='works_shelf',
+                      mind='He has never once asked me to stand in a window. '
+                           'Nineteen years.',
+                      greeting='Vera is tied to her own filing cabinet with '
+                               'her own tape measure. "You\'ll find nothing '
+                               'out from me," she says. "I\'m DISCREET. Ask '
+                               'anyone he\'s sold."',
+                      bye='"Shoulders back, dear."',
+                      topics={
+                          'NAME': '"Vera Similitude. It\'s Welsh."',
+                          'JOB': '"Business manager. He\'s the ARTIST. '
+                                 'Somebody has to do invoices."',
+                          'ARTIST': '"Mr. VANE does not do mannequins. He '
+                                    'does PEOPLE, without the part that '
+                                    'spoils it."',
+                          'SOLD': '"To the trade. They think they are '
+                                  'plaster. Well. Monique stopped asking '
+                                  'when she saw what they did for skirts."',
+                          'VANE': '"He had windows people cried at. Then the '
+                                  'shop closed, and they wanted VIDEO '
+                                  'RENTAL. He has been very patient."',
+                          'LAMP': '"It sets. That\'s all it does. One lever. '
+                                  'He never put a second on. He couldn\'t '
+                                  'think why anyone would WANT one."',
+                          'WHERE': '"I shan\'t say. Though I expect that '
+                                   'REPORTER could have told you. She got '
+                                   'all the way in, with a camera. She is '
+                                   'in a window now. She is our best '
+                                   'seller."',
+                          'REPORTER': '"Green satin. Chez Monique, the '
+                                      'fitting room, north-west. We had to '
+                                      'take the pencil out of her hand."',
+                      })),
+        'c': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='10d20+100', items=['tapewhip', 'trauma'],
+                             look='TOOLS: PUT BACK.')),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='10d20+150', items=['raincoat', 'remover',
+                                                      'remover'],
+                             look='STAFF ONLY. Aprons, gloves, and a '
+                                  'raincoat for the messy days.',
+                             trap='poison')),
+    })
+
+# ------------------------------------------------------------ Halloran's
+
+HALL1 = dict(
+    name="Halloran's, Ground Floor", music='hall',
+    theme=dict(wall='hall_wall', door='hall_door', locked='hall_locked',
+               floor='hall_floor', ceil='hall_ceil', ambient=3.6,
+               variants=[('hall_show', 0.16), ('hall_mirror', 0.16)]),
+    rate=0.05,
+    encounters=[(3, [('floorwalker', 1, 2)]), (2, [('lackey', 3, 5)]),
+                (2, [('spritzer', 2, 3)]), (1, [('till', 1, 1)]),
+                (1, [('floorwalker', 1, 1), ('dummy', 2, 3)])],
+    map=[
+        "################",
+        "#h....#..#....T#",
+        "#.....+..+.....#",
+        "#..r..#..#..r..#",
+        "####+##..##+####",
+        "#.....c..c.....#",
+        "D=.....g.......#",
+        "#.....c..c.....#",
+        "####+##..##+####",
+        "#..k..#..#..r..#",
+        "#.....+..+.m...#",
+        "#l....#..#....q#",
+        "#######X########",
+    ],
+    legend={
+        'X': dict(solid=True, wall='hall_door', goto=['city', 9, 12, 0],
+                  ask='Out through the revolving door, to the street?'),
+        'D': dict(goto=['hall2', 1, 11, 1], floor='hall_floor',
+                  ask='The staff lift. It smells of varnish. Go up to the '
+                      'workroom?'),
+        '=': dict(solid=True, door='locked', key='floorkey',
+                  wall='hall_locked', nopick=True,
+                  locked_msg='The staff lift. It wants a key, the old brass '
+                             'sort. A card on the gate says: "KEY WITH '
+                             'SANTA. Toys, north-east. Do not wake him '
+                             'before December."'),
+        'r': dict(sprite='rack'), 'c': dict(sprite='counter'),
+        'g': dict(fight=[('spritzer', 3), ('lackey', 3)],
+                  fight_msg='PERFUMERY. Three girls on three stools, three '
+                            'bottles, three smiles. "Would madam," they say, '
+                            '"care to be PRESERVED?"'),
+        'h': dict(fight=[('floorwalker', 2), ('hangers', 4)],
+                  fight_msg='GENTLEMEN\'S OUTFITTING. Two floorwalkers with '
+                            'white carnations bow from the waist. It makes a '
+                            'noise like a deckchair.'),
+        'm': dict(fight=[('till', 2)],
+                  fight_msg='ACCOUNTS. Two cash registers look up. "SALE," '
+                            'they say, and it is not a noun.'),
+        'k': dict(fight=[('dummy', 4), ('dressform', 1)],
+                  fight_msg='LADIES\' MODES. Four models on a little '
+                            'revolving stage. It stops revolving.'),
+        'T': dict(sprite='santa_s', sprite_after='',
+                  fight=[('santa', 1), ('dummy', 3)], flag='santa_won',
+                  run=False,
+                  fight_msg='TOYS. The Christmas window of 1979 was never '
+                            'taken down. There is cotton-wool snow, and a '
+                            'sleigh, and a very large SANTA with a list.'
+                            '\n\nHe runs a finger down it. He stops. His '
+                            'eyes come on.',
+                  after='Santa sits down in the snow. His voice runs down '
+                        'with him. "Ho," he says. "Ho." Somewhere behind the '
+                        'sleigh, a music box finishes its tune, for the '
+                        'first time in sixteen years.',
+                  item='floorkey',
+                  item_msg='On a ribbon round his neck, with a whistle: the '
+                           'key to the STAFF LIFT, on the west side.'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='12d20+200', items=['evergreen', 'trauma'],
+                             look='LOST CHILDREN. There are no children in '
+                                  'it, happily. There is a tin of capsules '
+                                  'somebody confiscated from a '
+                                  'pensioner.')),
+        'q': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='20d20+300', items=['smoothie', 'remover'],
+                             look='The safe. The combination is on a card '
+                                  'on the front, because who would dare?',
+                             trap='blast')),
+    })
+
+HALL2 = dict(
+    name="Halloran's, The Workroom", music='hall',
+    theme=dict(wall='hall_wall', door='hall_door', locked='hall_door',
+               floor='works_floor', ceil='hall_ceil', ambient=3.4,
+               variants=[('hall_mirror', 0.2), ('works_shelf', 0.2)]),
+    rate=0.05,
+    encounters=[(3, [('floorwalker', 1, 3)]),
+                (2, [('sprayer', 2, 3), ('lackey', 1, 3)]),
+                (1, [('till', 1, 1), ('floorwalker', 1, 1)])],
+    map=[
+        "################",
+        "#......M.......#",
+        "#..p........p..#",
+        "#..............#",
+        "#######=########",
+        "#l...#...#....q#",
+        "#..a.+...+.b...#",
+        "#....#...#.....#",
+        "###+###.###+####",
+        "#....O.........#",
+        "#..r.........r.#",
+        "D.......w......#",
+        "################",
+    ],
+    legend={
+        'D': dict(goto=['hall1', 2, 6, 1], floor='hall_floor',
+                  ask='Take the lift back down?'),
+        '=': dict(solid=True, door='locked', key='', wall='hall_door',
+                  alarm=[('floorwalker', 2)],
+                  locked_msg='WINDOW DRESSER. KNOCK. From behind the door, '
+                             'a man\'s voice: "Chin UP. No. Up. THERE. Now '
+                             'do not. Move. Ever."'),
+        'r': dict(sprite='rack'),
+        'p': dict(sprite='plinth', hook='plinths'),
+        'O': dict(sprite='m_odette2_s', sprite_after='', block=True,
+                  hook='missing', unless='saved:odette', who='odette',
+                  name='Madame Odette', art='m_odette2_face',
+                  desc='It is MADAME ODETTE, in her own purple suit and her '
+                       'own dark glasses, with a pin held out in front of '
+                       'her like a sword. He has only given her the one '
+                       'coat. You can see her not being able to bear the '
+                       'hem of the curtains.',
+                  mind='POLYESTER. He has made the curtains of POLYESTER. I '
+                       'will die here and it will be of the CURTAINS.',
+                  back='Madame Odette finishes the lunge, and sticks the pin '
+                       'in a tailor\'s dummy. "He said I was FIDGETING," she '
+                       'says. "ME."\n\nShe looks you up and down, all six, '
+                       'for some time.\n\n"No," she says. "Not for this. For '
+                       'this, you wear the one I was saving." It was in the '
+                       'lining of her coat.'),
+        'w': dict(fight=[('floorwalker', 2), ('lackey', 4)],
+                  fight_msg='"FOURTH floor," says the lift attendant, with '
+                            'his back to you. "Haberdashery, foundations, '
+                            'and..." He turns round. "Oh, SUGAR."'),
+        'a': dict(fight=[('till', 1), ('dressform', 2)],
+                  fight_msg='The cutting room. Everything here is sharp, and '
+                            'has been waiting for somebody to cut.'),
+        'b': dict(fight=[('floorwalker', 2), ('spritzer', 2)],
+                  fight_msg='The fitting room. "Madam is a little LATE," '
+                            'says a man with a painted moustache.'),
+        'M': dict(sprite='maniac_s', sprite_after='',
+                  fight=[('maniac', 1), ('floorwalker', 2)],
+                  flag='maniac_won', run=False,
+                  fight_msg='The biggest window in Port Valencia, seen from '
+                            'the back. Moonlight, velvet, six empty plinths. '
+                            'A thin man in a purple suit is up a stepladder '
+                            'with a tape measure round his neck.\n\n"Thirty '
+                            'years," says MORTIMER VANE, the MANNEQUIN '
+                            'MANIAC. "Thirty years I made windows, and '
+                            'people would stand in front of them and '
+                            'SCRATCH. You\'ll never scratch again, ladies. '
+                            'You\'ll never slouch, or sneeze, or get a day '
+                            'older. I am doing you a KINDNESS."\n\nHe comes '
+                            'down the ladder. The thing on the long flex '
+                            'begins to hum. "Positions, please."',
+                  hook='maniac_down'),
+        'l': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='12d20+200', items=['trauma', 'smoothie',
+                                                      'remover'],
+                             look='PROPS. A wax apple. A stuffed pheasant. '
+                                  'Everything a window could want.')),
+        'q': dict(sprite='locker', sprite_open='locker_open',
+                  chest=dict(gold='12d20+200', items=['psihelm', 'battery'],
+                             look='THINGS TAKEN OFF THEM. Nine handbags, '
+                                  'tied up with ribbon and labelled.')),
+    })
+
+LEVELS = {'hq': HQ, 'city': CITY, 'dress': DRESS, 'surf': SURF,
+          'slumber': SLUMBER, 'works': WORKS, 'hall1': HALL1,
+          'hall2': HALL2}
+
+# ---------------------------------------------------------------- music
+
+MUSIC = dict(squad.MUSIC)
+MUSIC.update({
+    'mall': {       # what they play in shops, so that you'll leave
+        'tempo': 210, 'bar': 8,
+        'chords': 'C Am F G  C Em F G',
+        'lead': ('triangle', 0.5, 0.08),
+        'melody': """
+            E4 - G4 - C5 - - B4   | A4 - - E4 - - . .     |
+            F4 - A4 - C5 - - A4   | G4 - - - D4 - . .     |
+            E4 - G4 - C5 - - D5   | B4 - - G4 - - . .     |
+            A4 - G4 - F4 - D4 -   | G4 - - - . . B4 .""",
+        'voices': [('triangle', 0.5, 0.15, 'R2 - - F2 R3 - F2 -'),
+                   ('square', 0.125, 0.018, '. T4 . F4 . T4 . F4')],
+        'drums': 'h . h . s . h .',
+    },
+    'works': {      # a conveyor belt with something on its mind
+        'tempo': 260, 'bar': 8,
+        'chords': 'Dm Dm Bb A  Dm Gm A Dm',
+        'lead': ('square', 0.125, 0.05),
+        'melody': """
+            D4 D4 . D4 F4 - D4 .  | D4 D4 . D4 A4 - G#4 . |
+            Bb4 - A4 - F4 - D4 -  | C#4 - E4 - A4 - - -   |
+            D4 D4 . D4 F4 - A4 .  | Bb4 - G4 - D5 - Bb4 - |
+            A4 - G4 - E4 - C#4 -  | D4 - - - . . . .""",
+        'voices': [('triangle', 0.5, 0.2, 'R2 . R2 . F2 . R2 .'),
+                   ('square', 0.125, 0.018, '. . T4 . . . T4 .')],
+        'drums': 'k h s h k h s s',
+    },
+    'hall': {       # a waltz, on a music box that wants winding
+        'tempo': 200, 'bar': 6,
+        'chords': 'Am Am Dm E  Am F E Am',
+        'lead': ('triangle', 0.25, 0.1),
+        'melody': """
+            E5 - - C5 - A4  | B4 - C5 A4 - -  |
+            F5 - - D5 - A4  | G#4 - B4 E5 - - |
+            E5 - - C5 - A4  | A4 - C5 F5 - -  |
+            E5 - D5 B4 - G#4 | A4 - - - . .""",
+        'voices': [('triangle', 0.5, 0.15, 'R2 - . . . .'),
+                   ('square', 0.125, 0.022, '. . T4 . F4 .')],
+        'drums': 'k . h . h .',
+    },
+})
+
+# ------------------------------------------------------------- the Squad
+
+
+def _months_on(spec):
+    """One of the Squad, grown to this issue's first level."""
+    rng = random.Random(spec['name'])
+    c = Character.roll_new(spec['name'], spec['race'], spec['cls'], rng)
+    for k, v in spec['set'].items():
+        setattr(c, k, dict(v) if isinstance(v, dict) else v)
+    R.refresh(c)
+    Q.grow(c, rng)
+    Q.practise(c, 50)
+    grown = {k: getattr(c, k) for k, _ in R.STATS}
+    return dict(spec, set=dict(spec['set'], level=c.level, xp=c.xp,
+                               pow=dict(c.pow), extra=dict(c.extra),
+                               **grown),
+                pack=spec['pack'] + ['remover'])
+
+
+PARTY = [_months_on(p) for p in squad.PARTY]
+PAST = ('past:hilda', 'past:cured')
+LAST_FAME = 4
+
+ALL_LOST = ['bea', 'judge', 'darleen', 'guard2', 'wilma', 'coach', 'marge',
+            'okafor', 'librarian', 'odette']
+
+
+def saved(g):
+    """Whom the Squad has brought back."""
+    return [w for w in ALL_LOST if g.flag('saved:' + w)]
+
+
+def begin(g):
+    """The Squad as they are, or from a saved game of the first issue."""
+    for f in PAST:
+        g.set_flag(f)
+    g.set_flag('squad_fame', LAST_FAME)
+    saves = carry.old_saves(g, ', issue finished', SAVE_DIR)
+
+    def ready(note=''):
+        g.save()
+        g.say('The Squad: %s.' % ', '.join(c.name for c in g.party))
+        if note:
+            g.tell(note, title='Old Friends')
+
+    def pick(v):
+        if v == 'squad':
+            ready()
+            return
+        g.ask('Which Squad?', [('%s\t%s' % (who, when), k) for k, (
+            who, when, _) in enumerate(saves)],
+              lambda k: brought(saves[k][2]),
+              'Saved games of the first issue. They come as they were, with '
+              'their clothes, their money and their fame. Anyone under level '
+              '%d has had a busy winter.' % Q.START_LEVEL, on_cancel=ask)
+
+    def brought(data):
+        notes = bring(g, data)
+        if notes is None:
+            g.tell('Nobody could be brought from that game.', ask)
+            return
+        g.sound.play('level')
+        ready('\n'.join(notes))
+
+    def ask():
+        text = 'The Squad as everyone knows them, a few months on (level ' \
+               '%d). Or your own, from a saved game of the first issue. New ' \
+               'recruits can be tried out at the board in the hall.' % \
+               Q.START_LEVEL
+        if not saves:
+            text += '\n\n(No saved game of the first issue was found.)'
+        g.ask('Who answers the phone?',
+              [('The Sunshine Squad', 'squad'),
+               ('Bring a Squad from issue #1', 'old', bool(saves))],
+              pick, text, on_cancel=lambda: pick('squad'))
+    ask()
+
+
+# Where the first issue's saves are looked for (None: where the engine
+# keeps them); the tests point it elsewhere.
+SAVE_DIR = None
+
+
+def bring(g, data):
+    """Bring a Squad from the first issue, and what the story remembers."""
+    def kept(key):
+        return [Q.freshen(c) for c in map(Character.from_dict,
+                                          data.get(key) or [])
+                if c.race in R.ORIGINS and c.cls in R.KINDS]
+    party, roster = kept('party')[:6], kept('roster')
+    if not party:
+        return None
+    notes = []
+    for c in party + roster:
+        if c.level < Q.START_LEVEL:
+            notes.append('%s has had a busy winter (level %d, and points to '
+                         'spend).' % (c.name, Q.START_LEVEL))
+        Q.grow(c, g.rng)
+    for c in party:
+        if not c.equip.get('suit'):
+            c.equip['suit'] = 'tee'
+        if len(c.pack) < rules.PACK:
+            c.pack.append('remover')
+    g.party[:] = party
+    g.st.roster = roster
+    g.st.wardrobe = [ITEMS[i].get('torn') or i
+                     for i in data.get('wardrobe') or [] if i in ITEMS]
+    g.st.gold = max(GOLD, int(data.get('gold', 0)))
+    flags = data.get('flags') or {}
+    for now, then in (('past:hilda', 'hilda_reformed'),
+                      ('past:cured', 'cured')):
+        g.st.flags.pop(now, None)
+        if flags.get(then):
+            g.set_flag(now)
+    g.set_flag('squad_fame', max(LAST_FAME, flags.get('squad_fame') or 0))
+    notes.append('Everyone is rested, everything is mended, and Dottie has '
+                 'put a bottle of nail polish remover in every bag.')
+    return notes
+
+
+def create(g, back, view, name):
+    """A recruit in this issue is no beginner."""
+    before = {id(c) for c in g.party + g.st.roster}
+
+    def done():
+        for c in g.party + g.st.roster:
+            if id(c) not in before and c.level < Q.START_LEVEL:
+                Q.grow(c, g.rng)
+        back()
+    squad.create(g, done, view, name)
+
+
+# ----------------------------------------------------------- the hooks
+
+def keep(g, iid):
+    """Take something the story needs, however full the bags are."""
+    if not g.give_party(iid):
+        g.party[0].pack.append(iid)
+
+
+SLIPS = ('slip_dress', 'slip_surf', 'slip_slumber')
+
+
+def objective(g):
+    """What the Squad should be doing."""
+    n = len(ALL_LOST) - len(saved(g))
+    if g.flag('maniac_won'):
+        if n:
+            return 'The Maniac is in custody! But %d of the missing %s still ' \
+                   'standing in a window. Take the UN-FIXER back round the ' \
+                   'shops.' % (n, 'is' if n == 1 else 'are')
+        return 'The Maniac is in custody, and everybody is home.' if \
+            not g.st.won else 'Port Valencia can move freely. So can you.'
+    if g.flag('know_halloran'):
+        return "MORTIMER VANE is in HALLORAN'S, the old department store on " \
+               'the south side of town.' + (
+                   ' And Madame Odette\'s shop is empty, with the kettle '
+                   'still on. Hurry.' if not g.flag('saved:odette') else '')
+    if g.has_item('reviver'):
+        return 'Skip has put the lamp in reverse. Use it on the women in the ' \
+               'shops. BEA MARLOW is in the fitting rooms at CHEZ MONIQUE, ' \
+               'north-west corner, and she will know where he is.'
+    if g.has_item('lamp'):
+        return 'The LACQUER LAMP has one lever, and it says FIX. Skip, at ' \
+               'RADIO BARN, is good with levers.'
+    if g.flag('case'):
+        left = [s for s in SLIPS if not g.has_item(s)]
+        if left:
+            where = {'slip_dress': 'CHEZ MONIQUE, north-east',
+                     'slip_surf': 'WIPEOUT, south-west',
+                     'slip_slumber': 'WHISPERS, south-east'}
+            return 'The new mannequins come from somewhere. Each shop must ' \
+                   'have a DELIVERY SLIP. Still to search: %s.\n\nWatch the ' \
+                   'mannequins. READ MINDS might be worth a try.' % \
+                   '; '.join(where[s] for s in left)
+        return 'Three slips make an address: HALLORAN DISPLAY CO., PIER 9. ' \
+               'The pier gate is at the east end of town.'
+    return "BEA MARLOW of the Courier is missing. Her editor is at the " \
+           'VALENCIA COURIER, in the middle of the north side of town.'
+
+
+def briefing(g, sq, nxt):
+    if g.flag('maniac_won') and not g.st.won:
+        if len(saved(g)) < len(ALL_LOST):
+            g.ask('The Situation', [('Not until everyone is home', False),
+                                    ('Close the case', True)],
+                  lambda v: ending(g) if v else nxt(), objective(g),
+                  on_cancel=nxt)
+            return
+        ending(g)
+        return
+    g.tell(objective(g), nxt, title='The Situation', view=picture_view(
+        'dottie_face', texture='hq_map'))
+
+
+STAGES = ['dress_won', 'surf_won', 'slumber_won', 'vera_won', 'saved:bea',
+          'santa_won', 'saved:odette']
+
+
+def courier(g, sq):
+    if not g.flag('case'):
+        g.set_flag('case')
+        keep(g, 'notebook')
+        g.sound.play('door')
+        g.tell('The editor of the Courier is called Perlman, and he has not '
+               'slept. "She said it was the story of the year. I said it was '
+               'about MANNEQUINS. I said have it in by Wednesday."\n\nHe '
+               'pushes a notebook across the desk. Her writing gets faster '
+               'as it goes on. "Monique\'s: eleven new ones. Wipeout: nine. '
+               'Whispers: six. All different FACES. Who makes one of '
+               'each?"\n\n"Those three shops," says Perlman. "Find out where '
+               'they come from. Please."',
+               view=picture_view(sq['art'], texture=sq['backdrop']),
+               title=sq['name'])
+        return True
+    if g.flag('saved:bea'):
+        sq = dict(sq, art='reporter_face')
+        squad.interview(g, sq, STAGES, 'Bea Marlow has not sat down since '
+                        'she could. "I was THERE, dolls, and I still need a '
+                        'quote." ', 'Her pencil is out. Nobody could get it '
+                        'off her now.', '"Nothing new? Then go and MAKE '
+                        'some."')
+    else:
+        squad.interview(g, sq, STAGES, 'Perlman has a hat of Bea\'s on his '
+                        'desk. "Got something?" ', 'He finds a pen.',
+                        '"Then don\'t stand here talking to me."')
+    return True
+
+
+def odette(g, sq):
+    if g.flag('odette_taken') and not g.flag('saved:odette'):
+        sq = dict(sq, empty=True, art='rack', greeting='The door is open. The kettle is '
+                  'on. There are pins all over the floor, in the shape of a '
+                  'fight, and nobody here.\n\nYou can leave money in the '
+                  'biscuit tin. She would want you DRESSED for this.')
+    elif g.flag('saved:odette'):
+        sq = dict(sq, greeting='"I have burned the curtains," says Madame '
+                  'Odette. "Sit. Stand. Turn. FIDGET, please, all of you, as '
+                  'much as you like."')
+    return squad.boutique(g, sq)
+
+
+def radio(g, sq):
+    if not g.has_item('lamp'):
+        return squad.boutique(g, sq)
+    g.take_item('lamp')
+    keep(g, 'reviver')
+    g.sound.play('magic')
+    g.tell('Skip turns the LACQUER LAMP over. He looks in the end, which you '
+           'all shout at him not to do.\n\n"It\'s a HAIR DRYER," he says. '
+           '"It\'s a hair dryer and a sunbed and, like, a really bad idea. '
+           'One lever. FIX." He looks about for something. He takes the '
+           'handle off the fridge.\n\nEleven minutes later there are two '
+           'levers. The new one says UN.\n\n"Try it on somebody you LIKE," '
+           'says Skip. "First. In case."',
+           lambda: squad.boutique(g, sq), title='The Un-Fixer',
+           view=picture_view('gadgetman_face', texture='store_shelf'))
+    return True
+
+
+def diner(g, sq):
+    if g.flag('saved:marge'):
+        sq = dict(sq, art='waitress_face', greeting='"He ALPHABETISED it," '
+                  'says Marge. "Where\'s the eggs? Under O. For \'ova\'. Sit '
+                  'down, hon, it\'s on the house. Well, half of it."')
+    town.shop(g, sq)
+    return True
+
+
+def shop_door(g, sq, nxt):
+    if not g.flag('case'):
+        g.sound.play('bump')
+        g.tell(sq['look'] + '\n\nCLOSED, says the card. You have no reason '
+               'to break in. Yet.', nxt, title=sq['name'])
+        return
+    lid, x, y, d = sq['into']
+    tag = LEVELS[lid]['shop']
+    text = sq['look'] + '\n\nIt is after hours, and the back door was never '\
+        'much of a door.'
+    if not g.flag(tag + '_won'):
+        text += '\n\n' + (
+            'Dressed like that, you could be part of the stock.' if
+            posing(g, tag) else 'The staff will be about. (If all of you '
+            'wore %s, you might pass for the stock.)' % {
+                'dress': 'gowns, business suits or good frocks',
+                'surf': 'swimsuits, wetsuits or sundresses',
+                'slumber': 'pyjamas, nightgowns or dressing gowns'}[tag])
+    g.yesno(text + ' Go in?', lambda: g.change_level(lid, x, y, d), nxt)
+
+
+def posing(g, tag):
+    """Everybody in something this shop would put in its window?"""
+    for c in g.party:
+        if c.status == 'stoned':
+            continue                    # she's doing it beautifully
+        it = ITEMS.get(c.equip.get('suit'), {})
+        if it.get('torn') or tag not in it.get('shop', '').split() or any(
+                c.equip.get(s) and not ITEMS[c.equip[s]].get('civvy')
+                for s in ('cape', 'mask')):
+            return False
+    return True
+
+
+def guards(g, sq, nxt):
+    """The shops' staff, who look after mannequins, and are used to them."""
+    tag = g.level.spec['shop']
+    squad.slip_by(
+        g, sq, nxt, posing(g, tag), 'Hold Very Still', 'Strike a pose',
+        'You stop, one hand out, smiling at nothing. A duster goes over your '
+        'nose. Somebody turns %s round to face the light, and stands back, '
+        'and turns her round again.\n\n"Did we have this many?" says a '
+        'voice.\n\n"Do I look like I count them?"\n\nThey go away.' %
+        g.rng.choice([c.name for c in g.party]),
+        'It is not a costume they sell here. Every head in the room comes '
+        'round.')
+
+
+def plaster_hook(g, sq, nxt):
+    g.sound.play('bump')
+    g.tell(sq['text'], nxt, title=sq['name'],
+           view=scene_with(sq['art']))
+
+
+def missing(g, sq, nxt):
+    """A woman in a window, with or without the means to help her."""
+    who, view = sq['who'], scene_with(sq['art'])
+    if not g.has_item('reviver'):
+        g.sound.play('bump')
+        g.tell(sq['desc'] + '\n\nShe is cold, and hard as a plate, and her '
+               'eyes are wet. You can\'t shift her, and nail polish remover '
+               'only takes off the shine. She has been done PROPERLY.', nxt,
+               title='A Mannequin', view=view)
+        return
+
+    def go():
+        g.set_flag('saved:' + who)
+        g.sound.play('magic')
+        g.flash('#ffe8a0', 0.5)
+        g.set_flag('squad_fame', (g.flag('squad_fame') or 0) + 1)
+        text = sq['back']
+        if who == 'bea':
+            g.set_flag('know_halloran')
+            g.set_flag('odette_taken')
+        if who == 'odette':
+            g.give_party('masterpiece')
+            text += "\n\n(ODETTE'S MASTERPIECE is in the wardrobe.)"
+        g.tell(reward(g, 3600, text), nxt, title=sq['name'],
+               view=scene_with('tailor_face' if who == 'odette' else
+                               who + '_face'))
+    g.yesno(sq['desc'] + '\n\nPoint the UN-FIXER at her, and pull the lever '
+            'that says UN?', go, nxt)
+
+
+def shop_won(g, sq, nxt):
+    """One of the three slips; the third makes an address."""
+    key = 'clue:' + sq['stock_of']
+    if g.flag(key):
+        nxt()
+        return
+    g.set_flag(key)
+    n = len([s for s in SLIPS if g.has_item(s)])
+    if n < 3:
+        g.tell(reward(g, 3000, 'One torn slip is not an address. But all '
+                      'three shops had deliveries, and nobody tears three '
+                      'things the same way. %s to go.' % (
+                          'Two' if n == 1 else 'One'), 1), nxt,
+               title='A Clue!')
+    else:
+        g.tell(reward(g, 4200, 'Midnight Rose lays the three slips edge to '
+                      'edge, as if it were a trick.\n\nHALLORAN DISPLAY CO. '
+                      'PIER. 9.\n\n"East end of town," says Kilowatt. "By '
+                      'the old causeway gate."', 1), nxt, title='An '
+               'Address!')
+
+
+def pier_gate(g, sq, nxt):
+    if not all(g.has_item(s) for s in SLIPS):
+        g.sound.play('bump')
+        g.tell('The pier gate. Twelve sheds in a row, all dark, all locked, '
+               'and Captain Boone\'s dog.\n\nYou need to know which, and '
+               'whose.', nxt, title='The Pier')
+        return
+    g.yesno('"Pier 9," says Captain Boone, unlocking it. "Halloran Display. '
+            'I thought they went BUST." Go in?',
+            lambda: g.change_level('works', 4, 10, 0), nxt)
+
+
+def vera_down(g, sq, nxt):
+    if g.flag('vera_done'):
+        nxt()
+        return
+    g.set_flag('vera_done')
+    keep(g, 'lamp')
+    g.give_party('shears')
+    g.tell(reward(g, 6000, 'Vera Similitude sits down at her desk and '
+                  'straightens the blotter. "He will be so CROSS," she '
+                  'says.\n\nOn the hook behind the door is a spare: a salon '
+                  'hood, a sprayer, a humming box. A LACQUER LAMP. It has '
+                  'one lever. The lever says FIX.\n\n"There must be a way '
+                  'to run it BACKWARDS," says Calamine.\n\nKilowatt is '
+                  'already thinking of a man with solder in his '
+                  'eyebrows.\n\n(VERA\'S SHEARS are in the wardrobe.)', 2),
+           nxt, title='Cut Short')
+
+
+def halloran_door(g, sq, nxt):
+    if not g.flag('know_halloran'):
+        g.sound.play('bump')
+        g.tell("HALLORAN'S. EVERYTHING FOR EVERYBODY. 1921 to 1979.\n\nThe "
+               'revolving door is boarded up. The boards are on hinges, '
+               'which is odd, but a good many things are odd, and you '
+               'don\'t know that it matters.', nxt, title="Halloran's")
+        return
+    g.yesno('The boards swing back like a cupboard. Behind them the '
+            'revolving door is oiled, and turning, very slowly, on its '
+            'own. Go in?', lambda: g.change_level('hall1', 7, 11, 0), nxt)
+
+
+def plinths(g, sq, nxt):
+    if g.flag('saw_plinths'):
+        nxt()
+        return
+    g.set_flag('saw_plinths')
+    g.tell('A row of plinths, freshly painted. Each has a small brass '
+           'plate.\n\n%s.\n\nThey are exactly the right size.' %
+           '. '.join(c.name.upper() for c in g.party), nxt,
+           title='Reserved')
+
+
+def maniac_down(g, sq, nxt):
+    if g.flag('maniac_done'):
+        nxt()
+        return
+    g.set_flag('maniac_done')
+    n = len(ALL_LOST) - len(saved(g))
+    g.tell(reward(g, 9000, 'The great lamp swings round on its flex, '
+                  'humming, and looks at the only person in the room who is '
+                  'still shouting.\n\n"NOT like th—" says Mortimer '
+                  'Vane.\n\nIt is, everyone agrees, a wonderful likeness. '
+                  'One finger up. Mouth open. He will never fidget '
+                  'again, or not until the police have borrowed the '
+                  'UN-FIXER and read him his rights.', 3),
+           lambda: g.tell(
+               ('Nobody is left in any window who ought not to be. Go home, '
+                'and look at the MAP in the briefing room.') if not n else
+               'The shops still have %d of the missing. You could go round '
+               'with the UN-FIXER. When you are ready, go home, and look at '
+               'the MAP in the briefing room.' % n, nxt),
+           title='Hold That Pose!')
+
+
+SHOP_NAMES = {'dress': 'Chez Monique', 'surf': 'Wipeout Surf & Swim',
+              'slumber': 'Whispers'}
+
+
+def art(g, name):
+    if name == 'decor' and g.st and g.party:
+        theme = g.flag('decor_theme')
+        return A.decor_picture(g.party, theme or 'dress')
+    if name == 'sun_title':
+        return None
+    return squad.squad_art(g, name)
+
+
+def wipe(g):
+    """Everyone down.  In the street that's a hospital bill.  Anywhere the
+    Maniac's people work, it's a shop window."""
+    if g.st.level in ('hq', 'city'):
+        squad.wipe(g)
+        return
+    theme = LEVELS[g.st.level].get('shop') or 'dress'
+    n = (g.flag('decor') or 0) + 1
+    g.set_flag('decor', n)
+    g.set_flag('decor_theme', theme)
+    shop = SHOP_NAMES[theme]
+    view = picture_view('decor', backdrop='#241430')
+    for c in g.party:
+        c.status = 'stoned'
+        c.extra.pop('stiff', None)
+    if n >= 3:
+        g.tell('The lamp is warm, and then it is not anything.\n\nThe new '
+               'window at %s is called FAREWELL TO THE SUNSHINE STATE. '
+               'Dottie comes every day, and stands with her hand on the '
+               'glass, and goes round all the banks.\n\nBut by the time she '
+               'has the money there is a red sticker in the corner, and the '
+               'sticker says SOLD.' % shop,
+               lambda: g.push(GameOverMode()), title='Store Decor',
+               view=view)
+        return
+    price = min(g.st.gold, 250 * n)
+
+    def home():
+        g.st.gold -= price
+        for c in g.party:
+            c.status, c.hp, c.sp = 'ok', c.maxhp, c.maxsp
+        g.change_level(*START)
+        g.tell('"Six," says Dottie Farrow to the girl at the till, "and I '
+               'want them WRAPPED."\n\nIt takes all night, and four '
+               'bottles of nail polish remover. It comes to %d '
+               'dollars.\n\n%s' % (
+                   price, '"You were very well lit," she says. "Don\'t do '
+                   'it again. It isn\'t always going to be me that gets '
+                   'there FIRST."' if n == 1 else '"That was the last of '
+                   'the roof money," she says. "There was a man there from '
+                   'a mall in OMAHA, with a lorry. Girls, I can\'t do it a '
+                   'third time."'), view=squad.VIEW_HQ,
+               title='Bought and Paid For')
+    g.tell('The lamp is warm, and then it is not anything.\n\nYou are in the '
+           'window of %s. You can see the street. You can see people stop, '
+           'and tilt their heads, and say how REAL you look. A child waves. '
+           'You would give anything to wave back.\n\nIt gets dark. It gets '
+           'light. Somebody is tapping on the glass.' % shop, home,
+           title='Store Decor', view=view)
+
+
+def step(g):
+    squad.step(g)
+    if g.st.steps % 40 == 0:
+        for c in g.party:
+            n = c.extra.get('stiff', 0)
+            if n and c.alive:
+                c.extra['stiff'] = n - 1
+                g.say('%s cracks her knuckles. The lacquer is flaking off.'
+                      % c.name)
+
+
+def sheet(g, c):
+    out = squad.sheet(g, c)
+    n = c.extra.get('stiff', 0)
+    if n or c.status == 'stoned':
+        # (there's only so much room: it goes where her fame was)
+        out['info'] = [row for row in out['info'] if row[0] != 'Fame']
+        out['info'].insert(5, ('Lacquer', 'set hard' if c.status == 'stoned'
+                            else '%d coat%s' % (n, 's' if n > 1 else '')))
+    return out
+
+
+def ending(g):
+    home = saved(g)
+    left = [w for w in ALL_LOST if w not in home]
+    pages = [
+        dict(art='maniac_face', title='Window Dressing', bg='#5a3a80',
+             text='Sergeant Ruiz carries Mortimer Vane out to the van under '
+                  'one arm. They un-fix him at the station, from the neck '
+                  'up, so that he can see a lawyer.\n\nVera has kept all '
+                  'the invoices. They run to four boxes. "One must," she '
+                  'tells the court, "be DISCREET." Judge Whitlock %s.' % (
+                      'has to be asked to stop smiling' if 'judge' in home
+                      else 'would have enjoyed it'))]
+    if not left:
+        pages.append(dict(
+            art='bea_face', title='Everybody Home', bg='#58b8d8',
+            text='Ten women went into the windows of Port Valencia and ten '
+                 'came out. There is a party at the Blue Flamingo. Nobody '
+                 'sits down, and nobody stands still.\n\nBea Marlow writes '
+                 'it herself, all nine pages. The headline is one word, and '
+                 'it is the one she was in the middle of.'))
+    else:
+        names = {sq['who']: sq['name'] for L in LEVELS.values()
+                 for sq in L['legend'].values() if sq.get('who')}
+        pages.append(dict(
+            art='m_%s_face' % ('odette2' if left[0] == 'odette' else left[0]),
+            title='Not Quite Everybody', bg='#58688a',
+            text='%s %s home. The Courier prints the names every morning on '
+                 'the front page: %s.\n\nIn a shop window, after closing, '
+                 'somebody who is not plaster watches the street, and '
+                 'waits.\n\n(It is not too late. The UN-FIXER still works, '
+                 'and so do you.)' % (
+                     len(home), 'is' if len(home) == 1 else 'are',
+                     ', '.join(names[w] for w in left).upper())))
+    shops = 'Monique says she never KNEW. Judge Whitlock says she will be ' \
+            'the judge of that.' if 'judge' in home else \
+            'Monique says she never KNEW.'
+    pages.append(dict(
+        art='plaster_a_face', title='The Shops', bg='#e8c8d8',
+        text='%s\n\nWipeout has a new surfer on the roof, with a very short '
+             'string. Whispers lets Mister Snuggles keep the bed. All '
+             'three have gone back to plaster, and people say the windows '
+             'are not what they were, and are glad.' % shops))
+    if 'odette' in home:
+        pages.append(dict(
+            art='tailor_face', title="Halloran's", bg='#c8a078',
+            text='Madame Odette takes the lease on Halloran\'s. The boards '
+                 'come down on a Saturday. In the big front window there '
+                 'is nothing at all but a comfortable chair, and a card '
+                 'that says: SIT. SLOUCH. SCRATCH.'))
+    if g.flag('decor'):
+        pages.append(dict(
+            art='decor', title='Returned Goods', bg='#241430',
+            text='Dottie has kept the photograph. She says it is the only '
+                 'one in which all six of them are looking at the camera.'
+                 '\n\nMarmalade still cannot walk past a shop window '
+                 'without pulling a face at it. Just to check.'))
+    pages.append(dict(
+        art='whole_squad', title='The Sunshine Squad', bg='#f0a838',
+        text='It has started to rain, and for once the roof does not '
+             'leak%s.\n\nThe radio crackles. "...anybody else getting '
+             'reports of a singing SUBMARINE?"\n\nYou may go on playing as '
+             'long as you like. Thank you for reading issue #2!' % (
+                 '. Hilda looks at the ceiling with satisfaction'
+                 if g.flag('past:hilda') else '')))
+    g.victory(pages)
+
+
+HOOKS = dict(
+    squad.HOOKS, art=art, begin=begin, create=create, briefing=briefing,
+    shop_door=shop_door, guards=guards, missing=missing,
+    plaster=plaster_hook, shop_won=shop_won, pier_gate=pier_gate,
+    vera_down=vera_down, halloran_door=halloran_door, plinths=plinths,
+    maniac_down=maniac_down, wipe=wipe, step=step, sheet=sheet)
+HOOKS.update({'shop:courier': courier, 'shop:odette': odette,
+              'shop:radio': radio, 'shop:diner': diner})
+
+
+if __name__ == '__main__':
+    blobber.run(sys.modules[__name__])
