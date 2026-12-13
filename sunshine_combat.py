@@ -3,7 +3,9 @@
 Everything costs Power Points.  A heroine gives her orders one at a time:
 a Punch, a Haymaker, an Attack to Off-Balance, a Love Tap, the Whip (a
 stern talking-to), her powers, or cover.  She may try to Do It Twice, and
-may spend a Blunder Point to make certain of it all.
+may spend a Blunder Point to make certain of it all.  Heroines who combine
+their attacks on one foe have them count as a single blow, so its armour
+only helps once.
 """
 
 from blobber import rules
@@ -19,6 +21,9 @@ from sunshine_rules import P, lv
 # the powers a heroine can turn on a foe, and what they ask for
 ATTACKS = ('blast', 'big', 'brain', 'suck', 'blind', 'illus', 'minds',
            'machines')
+# what can go into a Combination Attack: anything aimed at one foe to hurt it
+COMBINES = ('punch', 'hay')
+COMBINE_POWERS = ('blast', 'brain')
 
 
 class Crook(Foe):
@@ -50,6 +55,7 @@ class State:
         self.talked = set()     # groups she has tried the Whip on
         self.twice = False
         self.blunder = False
+        self.combine = False
 
 
 def mental(c):
@@ -65,6 +71,8 @@ class BabesCombat(CombatMode):
         self.groups = [Gang(grp.kind, len(grp.foes), grp.dist, g.rng)
                        for grp in self.groups]
         self.hs = {}
+        self.combined = []      # who combined in the last round
+        self.pool = None        # the blows of a Combination Attack so far
         for c in g.party:
             if c.status == 'asleep':
                 c.status = 'ok'
@@ -78,7 +86,7 @@ class BabesCombat(CombatMode):
         self.phase = 'menu'
         self.orders = {}
         for s in self.hs.values():
-            s.twice = s.blunder = False
+            s.twice = s.blunder = s.combine = False
         opts = [('Fight!', 'fight'),
                 ('Same again', 'again', bool(getattr(self, 'last', None))),
                 ('Everyone just punches', 'punch'),
@@ -97,6 +105,7 @@ class BabesCombat(CombatMode):
                 old = getattr(self, 'last', {}).get(i) if v == 'again' \
                     else None
                 self.orders[i] = old or self.easy(g, i)
+                self.h(c).combine = bool(old) and c.name in self.combined
             self.go(g)
         else:
             able = g.able()
@@ -126,6 +135,7 @@ class BabesCombat(CombatMode):
 
     def go(self, g):
         self.last = dict(self.orders)
+        self.combined = [c.name for c in g.party if self.h(c).combine]
         self.start_play(g, self.simulate(g), None)
 
     def rank(self, g, c):
@@ -186,6 +196,9 @@ class BabesCombat(CombatMode):
             opts.append(('Use something...', 'use'))
         opts.append(('Do It Twice: %s\t3' % ('YES' if s.twice else 'no'),
                      'twice', c.sp >= 5))
+        opts.append(('Combine attacks: %s\t2' % (
+            'YES' if s.combine else 'no'), 'combine',
+            s.combine or c.sp >= 4))
         opts.append(('Blunder Point (%d of %d): %s' % (
             c.bp, R.MAX_BP, 'YES' if s.blunder else 'no'), 'blunder',
             s.blunder or c.bp < R.MAX_BP))
@@ -225,6 +238,9 @@ class BabesCombat(CombatMode):
             elif v == 'twice':
                 s.twice = not s.twice
                 self.order(g, i, 0)
+            elif v == 'combine':
+                s.combine = not s.combine
+                self.order(g, i, 0)
             elif v == 'blunder':
                 s.blunder = not s.blunder
                 self.order(g, i, 0)
@@ -236,6 +252,13 @@ class BabesCombat(CombatMode):
                                s.grown), ('off balance', s.off)) if on]
         if up:
             text += '\n(%s)' % ', '.join(up)
+        for gi, grp in self.live_groups():
+            team = [g.party[j].name for j in self.orders
+                    if j != i and self.joins(g, j) == gi]
+            if team:
+                text += '\nCombining on the %s: %s.' % (
+                    grp.m['name'] if len(grp.alive) == 1 else
+                    grp.m['plural'], ', '.join(team))
         g.push(Menu("%s's turn" % c.name, opts, pick, text=text,
                     on_cancel=back, view=self.draw_view, place=self.place,
                     roster_sel=i, sel=sel))
@@ -331,6 +354,83 @@ class BabesCombat(CombatMode):
         self.orders[i] = order
         self.order(g, i + 1)
 
+    # ------------------------------------------------ combination attacks
+
+    def joins(self, g, i):
+        """The group party member i is combining her attack on, or None."""
+        o = self.orders.get(i)
+        if not o or not self.h(g.party[i]).combine:
+            return None
+        if o[0] in COMBINES:
+            return o[1]
+        if o[0] == 'power' and o[1] in COMBINE_POWERS:
+            return o[2]
+        return None
+
+    def teams(self, g):
+        """Who's combining with whom: lists of party numbers.  One heroine
+        can combine with herself, if she's doing it twice."""
+        by = {}
+        for i, c in enumerate(g.party):
+            gi = self.joins(g, i) if c.able else None
+            if gi is not None:
+                by.setdefault(gi, []).append(i)
+        return [t for t in by.values()
+                if len(t) > 1 or self.h(g.party[t[0]]).twice]
+
+    def team_act(self, g, team, beats):
+        """A Combination Attack.  Everyone pays 2 PP and has to roll her
+        level and a bit; if anyone can't, the blows land one by one."""
+        team = [i for i in team if g.party[i].able]
+        paid = [i for i in team if g.party[i].sp >= 4]
+        if len(paid) < (2 if len(team) > 1 else 1):
+            paid = []
+        missed = []
+        for i in paid:
+            c = g.party[i]
+            c.sp -= 2
+            radio = 2 if any(it.get('radio') for it in R.worn(c)) else 0
+            if not self.h(c).blunder and \
+                    g.rng.randint(1, 20) > min(19, c.level + 10 + radio):
+                missed.append(c.name)
+        if paid and not missed:
+            names = [g.party[i].name for i in paid]
+            beats.append(('%s: "%s!"' % (
+                ' and '.join([', '.join(names[:-1])] * (len(names) > 1) +
+                             names[-1:]),
+                g.rng.choice(['Together', 'Now', 'Sunshine Squad, GO',
+                              'On three. Three'])), ('sound', 'level')))
+            self.pool = []
+        elif missed:
+            beats.append(('%s %s a beat behind. So much for teamwork.' % (
+                ' and '.join(missed), 'is' if len(missed) == 1 else 'are'),
+                None))
+        for i in paid:
+            self.pc_act(g, i, beats, ())
+        pool, self.pool = self.pool, None
+        if pool:
+            self.land(pool, beats)
+        for i in team:
+            if i not in paid:
+                self.pc_act(g, i, beats, ())
+
+    def land(self, pool, beats):
+        """The pooled blows, as one for each foe they fell on."""
+        done = {}
+        for c, grp, gi, f, dmg, ignore in pool:
+            done.setdefault(id(f), []).append((c, grp, gi, f, dmg, ignore))
+        for blows in done.values():
+            _, grp, gi, f, _, _ = blows[0]
+            if f.hp <= 0:
+                continue
+            took = self.harm(None, None, grp, gi, f,
+                             sum(b[4] for b in blows), beats,
+                             '%s takes it%s:' % (
+                                 cap(called(grp.m)),
+                                 ' all at once' if len(blows) > 1 else ''),
+                             max(b[5] for b in blows))
+            self.reel(grp, f, took, beats)
+
     # --------------------------------------------------------- the round
 
     def simulate(self, g, party_acts=True):
@@ -364,8 +464,15 @@ class BabesCombat(CombatMode):
             beats.append(('', self.snap(g, i)))
         acts = []
         if party_acts:
+            teams = self.teams(g)
+            # a team waits for its slowest
+            for t in teams:
+                acts.append((min(g.party[i].dx // 10 + rng.randint(1, 10) -
+                                 (self.orders[i][0] == 'hay') for i in t),
+                             2, t, None))
+            busy = [i for t in teams for i in t]
             for i, c in enumerate(g.party):
-                if c.able and i in self.orders:
+                if c.able and i in self.orders and i not in busy:
                     acts.append((c.dx // 10 + rng.randint(1, 10) -
                                  (self.orders[i][0] == 'hay'), 0, i, None))
                     if self.orders[i][0] == 'cover':
@@ -379,6 +486,8 @@ class BabesCombat(CombatMode):
         for _, who, a, b in acts:
             if who == 0:
                 self.pc_act(g, a, beats, ())
+            elif who == 2:
+                self.team_act(g, a, beats)
             else:
                 self.foe_act(g, a, b, beats, ())
             if not any(grp.alive for grp in self.groups) or \
@@ -387,7 +496,7 @@ class BabesCombat(CombatMode):
         for i, c in enumerate(g.party):
             s = self.h(c)
             s.off = max(0, s.off - 1)
-            s.twice = s.blunder = False
+            s.twice = s.blunder = s.combine = False
             if c.status == 'asleep':
                 s.out -= 1
                 if s.out <= 0:
@@ -428,6 +537,11 @@ class BabesCombat(CombatMode):
 
     def harm(self, g, c, grp, gi, f, dmg, beats, text, ignore=0):
         """Damage to a foe: ignore is 0 (armour works), 1 (half) or 2."""
+        if self.pool is not None:
+            # part of a Combination Attack: it lands with the rest
+            self.pool.append((c, grp, gi, f, dmg, ignore))
+            beats.append((text.rstrip(':').rstrip() + '...', ('sound', 'hit')))
+            return 0
         armour = grp.m['inv']
         armour = 0 if ignore == 2 else armour // 2 if ignore else armour
         dmg = max(0, dmg + f.off - armour)
@@ -551,8 +665,11 @@ class BabesCombat(CombatMode):
             verb = 'brings up a haymaker from the floor at'
         done = self.harm(g, c, grp, gi, f, dmg, beats,
                          '%s %s %s:' % (c.name, verb, who), lv(c, 'claws'))
-        if done >= 25 and f.hp > 0 and not m.get('unique'):
-            # struck for effect
+        self.reel(grp, f, done, beats)
+
+    def reel(self, grp, f, done, beats):
+        """Struck for effect: a hard enough blow sends them flying."""
+        if done >= 25 and f.hp > 0 and not grp.m.get('unique'):
             f.dazed = max(f.dazed, 1)
             beats.append(('They go through the nearest wall, and need a '
                           'moment.', ('sound', 'trap')))

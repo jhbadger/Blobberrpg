@@ -1763,9 +1763,7 @@ def sheet(g, c):
                            key=lambda kv: (kv[0] != mark.get('talent'),
                                            talent_name(kv[0]))):
         name = talent_name(tid)
-        if tid in spent:
-            name += ' (spent)'
-        tl.append((name, dname(die)))
+        tl.append((name, 'spent' if tid in spent else dname(die)))
     sections.append(('Talents', tl))
     q = getattr(c, 'quirk', None)
     if q:

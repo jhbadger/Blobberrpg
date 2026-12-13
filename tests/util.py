@@ -14,6 +14,8 @@ sys.path.insert(0, ROOT)
 from blobber import _Silent                             # noqa: E402
 from blobber.game import Game                           # noqa: E402
 from blobber.combat import CombatMode                   # noqa: E402
+from blobber import font                                # noqa: E402
+from blobber.gfx import Surface                         # noqa: E402
 
 
 def games():
@@ -105,3 +107,47 @@ def fuzz(g, rng, steps):
             g.quit = False
         if i % 50 == 0:
             g.frame()
+
+
+def clashes(g):
+    """Draw the wide screen, and list the pairs of texts in it that are
+    drawn over each other, and any that run off its edges.  Text that
+    something else is painted over doesn't count."""
+    seen = []
+    real = {k: getattr(Surface, k) for k in ('text', 'rect', 'put')}
+
+    def text(s, x, y, t, *a, **k):
+        out = real['text'](s, x, y, t, *a, **k)
+        scale = k.get('scale', a[2] if len(a) > 2 else 1)
+        w = font.width(t) * scale
+        align = k.get('align', a[3] if len(a) > 3 else 'left')
+        x -= {'right': w, 'center': w // 2}.get(align, 0)
+        if t.strip() and s.w == 640:
+            seen.append((x, y, x + w, y + 8 * scale, t))
+        return out
+
+    def covers(kind):
+        def draw(s, x, y, w, h, *a, **k):
+            if s.w == 640:
+                seen[:] = [b for b in seen if not (
+                    x <= b[0] and y <= b[1] and b[2] <= x + w + 1 and
+                    b[3] <= y + h + 1)]
+            return real[kind](s, x, y, w, h, *a, **k)
+        return draw
+
+    portrait, g.portrait, g.dirty = g.portrait, False, True
+    Surface.text = text
+    Surface.rect, Surface.put = covers('rect'), covers('put')
+    try:
+        g.frame()
+    finally:
+        for k, fn in real.items():
+            setattr(Surface, k, fn)
+        g.portrait, g.dirty = portrait, True
+    out = [(b[4], 'the edge') for b in seen if b[0] < 0 or b[2] > 641]
+    for i, a in enumerate(seen):
+        for b in seen[i + 1:]:
+            if a[0] < b[2] - 1 and b[0] < a[2] - 1 and \
+                    a[1] < b[3] and b[1] < a[3]:
+                out.append((a[4], b[4]))
+    return out

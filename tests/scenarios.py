@@ -916,6 +916,89 @@ def sun_powers(t, gd):
         g.modes = g.modes[:1]
 
 
+def sun_combine(t, gd):
+    """A Combination Attack lands as one blow, and armour counts once."""
+    from sunshine_combat import BabesCombat
+
+    def fight(level, gang=(('warbot', 1),), who=(0, 2), what=('punch', 0)):
+        g = util.new_game(gd)
+        g.start_combat(list(gang))
+        m = next(x for x in g.modes if isinstance(x, BabesCombat))
+        for i in who:
+            c = g.party[i]
+            c.level, c.sp = level, 100
+            m.h(c).combine = True
+            m.orders[i] = what
+        m.hits = lambda *a: True
+        for grp in m.groups:
+            for f in grp.foes:
+                f.hp, f.dazed = 5000, 9         # it just stands there
+        return g, m
+
+    together = 0
+    for seed in range(60):
+        g, m = fight(1)
+        g.rng.seed(seed)
+        sp = g.party[0].sp
+        t.assertEqual(m.teams(g), [[0, 2]])
+        beats = m.simulate(g)
+        blows = [b for b, _ in beats if b.endswith(' points.')]
+        if any('all at once' in b for b in blows):
+            together += 1
+            t.assertEqual(len(blows), 1)
+        t.assertLess(g.party[0].sp, sp)         # it was paid for
+        t.assertIsNone(m.pool)
+    t.assertTrue(5 < together < 50, together)   # hard at first level
+    # the arithmetic: two blows, one lot of armour
+    g, m = fight(1)
+    f = m.groups[0].foes[0]
+    c, inv = g.party[0], m.groups[0].m['inv']
+    m.land([(c, m.groups[0], 0, f, 20, 0), (c, m.groups[0], 0, f, 15, 0)], [])
+    t.assertEqual(f.hp, 5000 - 35 + inv)
+    # only with someone else, on the same foes, or twice over
+    g, m = fight(1, who=(0,))
+    t.assertEqual(m.teams(g), [])
+    m.h(g.party[0]).twice = True
+    t.assertEqual(m.teams(g), [[0]])
+    g, m = fight(1, what=('cover',))
+    t.assertEqual(m.teams(g), [])
+    g, m = fight(1, gang=(('goon', 2), ('drone', 2)))
+    m.orders[2] = ('punch', 1)
+    t.assertEqual(m.teams(g), [])
+    # a Blunder Point makes sure, and Same Again remembers the team
+    g, m = fight(1)
+    for i in (0, 2):
+        m.h(g.party[i]).blunder = True
+    m.go(g)
+    t.assertEqual(m.combined, ['Columbia', 'Fern'])
+    t.assertTrue(any('all at once' in b for b, _ in m.beats))
+    g.modes = g.modes[:1]
+    m.round_menu(g)
+    m.chose(g, 'again')
+    t.assertEqual(m.combined, ['Columbia', 'Fern'])
+
+
+def sun_picture(t, gd):
+    """The group picture, on the title too, shows what they have on."""
+    g = util.new_game(gd)
+    before = g.picture('whole_squad')
+    t.assertIs(g.picture('whole_squad'), before)
+    sun_wear(g, ['tee'])
+    after = g.picture('whole_squad')
+    t.assertIsNot(after, before)
+    g.save()
+    title = g.picture('sun_title')
+    sun_wear(g, ['sundress'])
+    t.assertIs(g.picture('sun_title'), title)   # not until it's saved
+    g.save()
+    t.assertIsNot(g.picture('sun_title'), title)
+    g.party[:] = g.party[:2]                    # and any number of them
+    g.picture('whole_squad')
+    with open(g.save_path, 'w') as f:
+        f.write('nonsense')
+    g.picture('sun_title')
+
+
 SCENARIOS = {
     'ashencrypt': [('the ending', ashen_ending), ('the Old Mine', ashen_mine),
                    ("Nim's cage", ashen_prisoner),
@@ -952,7 +1035,9 @@ SCENARIOS = {
                  ('the wardrobe', sun_wardrobe),
                  ('points, blows and bills', sun_rules),
                  ('a new recruit', sun_recruit),
-                 ('every power', sun_powers)],
+                 ('every power', sun_powers),
+                 ('combination attacks', sun_combine),
+                 ('the group picture', sun_picture)],
 }
 
 

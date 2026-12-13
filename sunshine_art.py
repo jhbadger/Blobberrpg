@@ -419,32 +419,62 @@ def _p(p):
     return img
 
 
+# where each of the party stands in the group picture, in marching order:
+# the middle of her, and her feet
+STAND = [(176, 186), (132, 194), (98, 186), (230, 172), (44, 180),
+         (278, 194)]
+_groups = {}
+
+
+def group_picture(dressed, big=None, sunny=False):
+    """The Squad together.  dressed: (look, pieces) for each of them; big:
+    which one is fifty feet tall; sunny: on the beach, for the title."""
+    from blobber.gfx import Image
+    key = repr((dressed, big, sunny))
+    if key in _groups:
+        return _groups[key]
+    w, h = 320, 224 if sunny else 210
+    px = list(_beach()) if sunny else [None] * (w * h)
+    down = h - 210
+    back = [i for i in (4, 5, 2, 3, 1, 0) if i < len(dressed)]
+    if big is not None and big != 2:
+        back.remove(big)
+        back.insert(0, big)
+    for i in back:
+        size = 3 if i == big else 2
+        rows = D.SCALES[size](_trim(S.rows(*dressed[i])))
+        x0 = STAND[i][0] - len(rows[0]) // 2
+        y0 = max(STAND[i][1] + (40 if i == big else 0) - len(rows), 2) + down
+        for j, row in enumerate(rows):
+            for k, c in enumerate(row):
+                x, y = x0 + k, y0 + j
+                if c and 0 <= x < w and 0 <= y < h:
+                    px[y * w + x] = rgb(c)
+    if len(_groups) > 4:
+        _groups.clear()
+    img = _groups[key] = Image.from_pixels(w, h, px)
+    return img
+
+
+def squad_picture(party, sunny=False):
+    """The group picture of a party, as they're dressed now."""
+    tall = [i for i, c in enumerate(party[:6]) if c.pow.get('growth')]
+    return group_picture([(c.look, S.pieces_of(c)) for c in party[:6]],
+                         tall[0] if tall else None, sunny)
+
+
 @picture('whole_squad', 320, 210)
 def _p(p):
-    """All six, for the title and the end."""
-    from blobber.gfx import Image
-    px = [None] * (320 * 210)
-    order = ['Calamine', 'Midnight Rose', 'Fern', 'Kilowatt', 'Marmalade',
-             'Columbia']
-    xs = [4, 238, 52, 190, 92, 136]
-    ys = [38, 40, 10, 34, 48, 46]
-    for name, x0, y0 in zip(order, xs, ys):
-        rows = D.SCALES[2](_trim(S.rows(*squad_pieces(name))))
-        if name == 'Fern':
-            rows = D.SCALES[3](_trim(S.rows(*squad_pieces(name))))
-            x0 -= 14
-        for j, row in enumerate(rows):
-            for i, c in enumerate(row):
-                x, y = x0 + i, y0 + j
-                if c and 0 <= x < 320 and 0 <= y < 210:
-                    px[y * 320 + x] = rgb(c)
-    return Image.from_pixels(320, 210, px)
+    """The six who start the game, as they start it."""
+    return group_picture([squad_pieces(n) for n in SQUAD], 2)
 
 
-@picture('sun_title', 320, 224)
-def _p(p):
-    from blobber.gfx import Image
-    px = []
+_sky = []
+
+
+def _beach():
+    if _sky:
+        return _sky
     for y in range(224):
         for x in range(320):
             a = math.atan2(y - 150, x - 160)
@@ -461,13 +491,13 @@ def _p(p):
                 c = rgb('#f0dca0' if (x * 3 + y * 5) % 11 else '#d0b878')
             elif (x % 5 == 2 and y % 5 == 2) and d > 76 and y <= 178:
                 c = mix(c, '#c83048', 0.5)
-            px.append(c)
-    from blobber import art
-    over = art.get('whole_squad').pixels()
-    for i, c in enumerate(over[:320 * 210]):
-        if c is not None:
-            px[14 * 320 + i] = c
-    return Image.from_pixels(320, 224, px)
+            _sky.append(c)
+    return _sky
+
+
+@picture('sun_title', 320, 224)
+def _p(p):
+    return group_picture([squad_pieces(n) for n in SQUAD], 2, True)
 
 
 @picture('sun_icon', 64, 64)

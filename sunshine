@@ -19,6 +19,7 @@ Run it with ./sunshine (Python 3 with Tk, nothing else).  The game is saved
 to ~/.sunshine.json.  ./sunshine --selftest checks the maps.
 """
 
+import json
 import os
 import sys
 
@@ -35,7 +36,7 @@ import blobber                                         # noqa: E402
 from blobber import rules                              # noqa: E402
 from blobber.game import INK_DIM, INK_HI               # noqa: E402
 from blobber.modes import picture_view, scene_with     # noqa: E402
-from blobber.rules import ITEMS, roll                  # noqa: E402
+from blobber.rules import Character, ITEMS, roll       # noqa: E402
 from blobber.wardrobe import WardrobeMode              # noqa: E402
 from blobber.words import w                            # noqa: E402
 import sunshine_rules as R                             # noqa: E402
@@ -86,6 +87,8 @@ Hits To Kill (HTK). PP come back as you walk.
 Haymaker: double damage, if it comes off. Off-balance: easier to hit, \
 and harder. Love Tap: puts out anyone without powers. The Whip: a stern \
 word, and Style helps.
+Combine attacks: two or more on the same foes, as one blow, so armour \
+only helps them once.
 Do It Twice, if she's quick. A Blunder Point makes sure, but at night you \
 may have to pay for it."""
 
@@ -420,7 +423,13 @@ HQ = dict(
                          'It all goes into the WHIP."',
                 'WHIP': '"What we call a good telling-off. Personality, '
                         'fame and frocks. I once made a whole U-boat crew '
-                        'cry."',
+                        'cry. If they\'re made of tin, try TEAMWORK."',
+                'TEAMWORK': '"COMBINE your attacks, dears: two or three of '
+                            'you, the same foe, the same moment. Its armour '
+                            'only helps it once. It takes practice, and a '
+                            'wrist RADIO is worth its weight."',
+                'RADIO': '"Skip sells them, at the Radio Barn. It goes in '
+                         'the gizmo pocket."',
                 'FARWELL': '"The drugstore, Paloma and Third, south-west '
                            'corner of town. Talk to everybody. Look under '
                            'everything. It is always under something."',
@@ -1210,6 +1219,35 @@ LEVELS = {'hq': HQ, 'city': CITY, 'store': STORE, 'lab1': LAB1,
 VIEW_HQ = picture_view('dottie_face', texture='hq_window')
 
 
+_saved = {}
+
+
+def saved_party(g):
+    """The party in the saved game, for the title screen."""
+    try:
+        key = (g.save_path, os.stat(g.save_path).st_mtime_ns)
+        if key not in _saved:
+            with open(g.save_path) as f:
+                party = [Character.from_dict(c)
+                         for c in json.load(f)['party']]
+            _saved.clear()
+            _saved[key] = party
+        return _saved[key]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def squad_art(g, name):
+    """The group picture, with everyone as they're dressed now."""
+    if name == 'sun_title':
+        party = saved_party(g)
+    elif name == 'whole_squad' and g.st:
+        party = g.party
+    else:
+        return None
+    return A.squad_picture(party, name == 'sun_title') if party else None
+
+
 def reward(g, xp, text, fame=0):
     """Experience for something other than hitting people."""
     g.award_xp(xp)
@@ -1880,6 +1918,7 @@ def sheet(g, c):
 
 
 HOOKS = {
+    'art': squad_art,
     'den': den, 'closet': closet, 'briefing': briefing, 'coat': coat,
     'shop:bunks': bunks, 'shop:boutique': boutique, 'shop:courier': courier,
     'labs_front': labs_front, 'palms_front': palms_front,

@@ -5,6 +5,7 @@ import unittest
 import util  # noqa: F401  (puts the repository on the path)
 
 from blobber import doll, font, words, layout
+from blobber.game import Say
 from blobber.gfx import Surface, Image
 from blobber.rules import roll, add_bonus, dice_max
 from blobber.view import View, Look
@@ -94,6 +95,15 @@ class Doll(unittest.TestCase):
         for k in doll.SCALES:
             img = doll.image(rows, k)
             self.assertEqual((img.w, img.h), (doll.DW * k, doll.DH * k))
+
+
+class Pages(unittest.TestCase):
+    def test_long_text_turns_pages(self):
+        words_ = ['word%d' % i for i in range(600)]
+        m = Say(' '.join(words_), title='Long')
+        self.assertGreater(len(m.pages), 1)
+        self.assertEqual(' '.join([m.text] + m.pages).split(), words_)
+        self.assertEqual(Say('Short.').pages, [])
 
 
 class Layout(unittest.TestCase):

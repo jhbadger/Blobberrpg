@@ -33,7 +33,7 @@ def scene_with(picture, dim=0.45, y_off=0):
     """A view function: the dimmed corridor with a picture over it."""
     def draw(g, s):
         g.draw_scene(s, dim=dim)
-        img = art.get(picture)
+        img = g.picture(picture)
         s.set_clip(VX, VY, VW, VH)
         s.blit(img, VX + VW // 2 - img.w // 2, VY + VH - img.h - 2 + y_off)
         s.set_clip()
@@ -61,7 +61,7 @@ def picture_view(picture, backdrop='#000000', texture=None, dim=0.5):
             s.rect(VX, VY + VH - 37, VW, 1, rgb('#20120a'))
         else:
             s.rect(VX, VY, VW, VH, rgb(backdrop))
-        img = art.get(picture)
+        img = g.picture(picture)
         s.set_clip(VX, VY, VW, VH)
         s.blit(img, VX + VW // 2 - img.w // 2, VY + VH - img.h)
         s.set_clip()
@@ -89,7 +89,7 @@ class TitleMode(Mode):
 
     def draw(self, g, s):
         s.rect(VX, VY, VW, VH, rgb('#050408'))
-        img = art.get(getattr(g.d, 'TITLE_ART', 'ashenking'))
+        img = g.picture(getattr(g.d, 'TITLE_ART', 'ashenking'))
         s.set_clip(VX, VY, VW, VH)
         s.blit(img, VX + VW // 2 - img.w // 2, VY + VH - img.h)
         s.set_clip()
@@ -839,7 +839,7 @@ class EndMode(Mode):
         pic = page.get('art')
         if pic:
             s.rect(VX, VY, VW, VH, rgb(page.get('bg', '#000000')))
-            img = art.get(pic)
+            img = g.picture(pic)
             s.blit(img, VX + VW // 2 - img.w // 2, VY + VH - img.h)
         else:
             g.draw_scene(s)

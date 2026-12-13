@@ -110,6 +110,52 @@ class Game(unittest.TestCase):
                     for k in topics:
                         self.assertIsInstance(answer(g, npc, k.lower()), str)
 
+    def check_text(self, g, what):
+        self.assertEqual(util.clashes(g), [], what)
+
+    def test_no_text_over_text(self):
+        """Every sort of screen, with small numbers and with big ones."""
+        from blobber.modes import SheetMode
+        from blobber.talk import talk
+        from blobber.town import enter_shop
+        g = util.new_game(GD)
+        for late in (False, True):
+            if late:
+                g.st.gold = 99999
+                for c in g.party:
+                    c.level, c.xp = 10, 19999
+                    c.hp = c.maxhp = 188
+                    c.sp = c.maxsp = 188
+            for i in range(len(g.party)):
+                g.push(SheetMode(i))
+                self.check_text(g, 'sheet')
+                for k in ('down', 'c'):         # and the dressing room
+                    g.key(k)
+                    self.check_text(g, 'sheet ' + k)
+                g.modes = g.modes[:1]
+            for k in ('m', 'esc', '?'):
+                g.key(k)
+                self.check_text(g, 'key ' + k)
+                g.modes = g.modes[:1]
+            for lid, L in g.levels.items():
+                for ch, sq in L.legend.items():
+                    if not (sq.get('shop') or sq.get('talk') or
+                            sq.get('fight')):
+                        continue
+                    g.st.level = lid
+                    g.st.x, g.st.y = L.find(ch)
+                    if sq.get('shop'):
+                        enter_shop(g, sq)
+                    elif sq.get('talk'):
+                        talk(g, sq)
+                    else:
+                        g.start_combat(list(sq['fight']))
+                    for _ in range(3):
+                        with self.subTest(level=lid, square=ch, late=late):
+                            self.check_text(g, type(g.mode).__name__)
+                        g.key('enter')
+                    g.modes = g.modes[:1]
+
 
 class Story(unittest.TestCase):
     def test_scenarios(self):

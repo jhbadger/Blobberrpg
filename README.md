@@ -287,6 +287,8 @@ house:
   At Golden Palms it gets the Squad past most of the fights.
 - At A Stitch in Time and Radio Barn you see the stock on her before you
   pay. Up to twelve outfits a heroine can be remembered by name.
+- The group picture on the title screen, at the beach house and at the end
+  shows the Squad as you've dressed them.
 
 The rules follow *Super Babes: The Femforce Role-Playing Game* (the rules
 module is `sunshine_rules.py`):
@@ -300,10 +302,13 @@ module is `sunshine_rules.py`):
 - **Manoeuvres**: the Haymaker, Attack to Off-Balance, the Love Tap, and
   the Whip, a telling-off that can end a fight by itself. A quick heroine
   can Do It Twice.
+- **Combination Attacks**: two or more heroines turn on Combine and hit
+  the same foes. If each makes her roll (easier at higher levels, or with
+  a Wrist Radio), their blows land as one, so armour counts only once.
+  It's worth it against robots, and wasted on a goon.
 - **Blunder Points** (the book has another name for them) make one
   action certain, and may have to be paid for in the night.
-- Left out for simplicity: Combination Attacks, and some of the book's
-  powers.
+- Left out for simplicity: some of the book's powers.
 
 The world: **the Beach House**, **Port Valencia** and its shops,
 **Farwell Drugs**, **Farwell Labs** and its Red Wing, **Golden Palms**,
@@ -494,8 +499,9 @@ of this to follow *Mutant Future*):
   what happens when radiation gets the better of someone
   (`on_radiation`), and what damage does to them (`take`)
 - `HOOKS` can also have a `step`, called after every step the party
-  takes, and a `use_item`, which returns true if it dealt with an item
-  in its own way
+  takes, a `use_item`, which returns true if it dealt with an item in
+  its own way, and an `art`, which can give its own version of a picture
+  (The Sunshine Squad's group picture shows the party as dressed)
 - `HOOKS` can have a `figure(g, s, c, x, y, w, h)`, which draws a picture
   of character `c` in that box on their sheet, beside the equipment and
   pack (`songbell_doll.py` is an example). It needs no wardrobe. The box
@@ -584,6 +590,8 @@ them for nothing:
 - every level drawn wide and upright;
 - saving, loading and save slots;
 - a fuzz test: random keys and taps;
+- no text drawn over other text, on sheets, menus, shops, conversations
+  and fights, with small numbers and with big ones;
 - every guardian beaten by a strong party;
 - every topic of every conversation asked, before and after its condition
   is met.

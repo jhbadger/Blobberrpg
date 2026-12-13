@@ -773,7 +773,8 @@ piece('hydrant', 'weapon', 'Fire Hydrant', 'hydrant', [RED, YELLOW], 200,
 
 # Gizmos.
 piece('wristradio', 'gizmo', 'Wrist Radio', 'watch', [GOLD], 30, 'tech '
-      'classic', 'Everyone on the Squad has one.')
+      'classic', 'Keeps the Squad in step: she is better at combining '
+      'attacks.', radio=True)
 piece('pendant', 'gizmo', 'Crystal Pendant', 'pendant', [PURPLE], 240,
       'magic myth', 'One more PP back each round.', regen=1)
 piece('nightgoggles', 'gizmo', 'Night Goggles', 'goggles', [GREEN], 70,

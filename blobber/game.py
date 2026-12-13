@@ -241,13 +241,37 @@ class Say(Menu):
         self.then = then
         self.more = more
 
+        # more than fits goes on another page
+        room = TH - (font.LINE + 5 if title else 0)
+        lines = font.wrap(text, TW)
+        self.pages = []
+        if more or len(lines) > room // font.LINE:
+            room -= 14                      # for the line at the bottom
+        room //= font.LINE
+        while len(lines) > room:
+            cut = room
+            while cut > room // 2 and lines[cut].strip() and \
+                    lines[cut - 1].strip():
+                cut -= 1                    # between paragraphs, if it can
+            if cut == room // 2:
+                cut = room
+            self.pages.append('\n'.join(lines[:cut]).strip())
+            lines = lines[cut:]
+        if self.pages:
+            self.pages.append('\n'.join(lines).strip())
+            self.text = self.pages.pop(0)
+
     def draw(self, g, s):
         super().draw(g, s)
-        s.text(TX + TW // 2, TY + TH - 10, self.more, INK_DIM,
+        more = '(more)' if self.pages else self.more
+        s.text(TX + TW // 2, TY + TH - 10, more, INK_DIM,
                align='center')
 
     def key(self, g, k):
         if k in ('shift', 'ctrl', 'alt', 'meta'):
+            return
+        if self.pages:
+            self.text = self.pages.pop(0)
             return
         g.pop(self)
         if self.then:
@@ -766,6 +790,12 @@ class Game:
             c = col or (INK if age < 6 else mix(INK, INK_DIM, min(1, (age - 5) / 8)))
             s.text(TX, y, text, c)
             y += font.LINE
+
+    def picture(self, name):
+        """A picture by name.  A game's 'art' hook may give its own, for
+        one that depends on how the story stands, or None."""
+        hook = self.hooks.get('art')
+        return hook and hook(self, name) or art.get(name)
 
     def draw_menu(self, s, title, text, opts, sel, menu):
         y = TY
